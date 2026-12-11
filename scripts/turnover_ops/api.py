@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,11 +19,26 @@ class ApiError(RuntimeError):
         self.detail = detail
 
 
+_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
 @dataclass
 class TurnoverApi:
     base_url: str = "http://localhost:8080"
     actor: str = "ops-script"
     timeout: float = 30.0
+    # 서비스 토큰. 코드·인자에 적지 않고 환경변수로만 받는다 (셸 히스토리·프로세스 목록 노출 방지)
+    token: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.token is None:
+            self.token = os.environ.get("TURNOVER_API_TOKEN") or None
+        url = urllib.parse.urlparse(self.base_url)
+        if url.scheme not in ("http", "https"):
+            raise ValueError("API 주소는 http(s) 여야 합니다")
+        # 토큰을 평문 HTTP 로 외부 호스트에 보내지 않는다
+        if self.token and url.scheme == "http" and url.hostname not in _LOOPBACK:
+            raise ValueError("토큰은 HTTPS 로만 보낼 수 있습니다 (localhost 제외)")
 
     def _request(self, method: str, path: str, body: Any | None = None, actor: str | None = None) -> Any:
         data = json.dumps(body, ensure_ascii=False, default=_json_default).encode() if body is not None else None
@@ -35,6 +51,7 @@ class TurnoverApi:
                 "Accept": "application/json",
                 # HTTP 헤더는 latin-1 만 허용 → 한글 이름은 퍼센트 인코딩
                 "X-Actor": urllib.parse.quote(actor or self.actor),
+                **({"X-Api-Token": self.token} if self.token else {}),
             },
         )
         try:
