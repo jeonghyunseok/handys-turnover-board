@@ -61,7 +61,20 @@ variable "cors_allowed_origins" {
 }
 
 variable "certificate_arn" {
-  description = "ACM 인증서. null 이면 HTTP 만 연다"
+  description = "ACM 인증서 (필수). 서비스 토큰이 오가므로 HTTP 로는 열지 않는다"
   type        = string
-  default     = null
+}
+
+variable "api_token_secret_arn" {
+  description = "서비스 토큰을 담은 Secrets Manager 시크릿 (값은 콘솔/CLI 로 넣는다)"
+  type        = string
+}
+
+variable "vpc_cidr" {
+  type = string
+}
+
+variable "rate_limit_per_5min" {
+  type    = number
+  default = 2000
 }
