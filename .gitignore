@@ -1,0 +1,24 @@
+# build
+backend/build/
+backend/.gradle/
+backend/.kotlin/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+**/__pycache__/
+**/.pytest_cache/
+scripts/.venv/
+scripts/out/
+# terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+# env / ide
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+.DS_Store
