@@ -90,8 +90,16 @@ class TurnoverApi:
         return self._request("GET", f"/api/properties/{property_id}/metrics?from={start}&to={end}")
 
     # --- 예약 ---
+    IMPORT_BATCH = 1000  # 서버 상한(5,000건/요청)보다 작게 나눠 보낸다
+
     def import_reservations(self, rows: list[dict]) -> dict:
-        return self._request("POST", "/api/reservations/import", {"reservations": rows}, actor="pms-sync")
+        total = {"created": 0, "updated": 0, "unchanged": 0, "rejected": []}
+        for i in range(0, len(rows), self.IMPORT_BATCH):
+            r = self._request("POST", "/api/reservations/import", {"reservations": rows[i:i + self.IMPORT_BATCH]}, actor="pms-sync")
+            for k in ("created", "updated", "unchanged"):
+                total[k] += r[k]
+            total["rejected"] += r["rejected"]
+        return total
 
     def schedule_impact(self, reservation_id: int, check_in_at: datetime | None = None, check_out_at: datetime | None = None) -> dict:
         params = {}

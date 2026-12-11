@@ -8,14 +8,12 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY . .
-# rewrites(/api → 백엔드)는 빌드 시점에 고정된다
-ARG API_BASE_URL=http://backend:8080
-ENV API_BASE_URL=$API_BASE_URL
 RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
+# API_BASE_URL, API_TOKEN 은 런타임 환경변수로 주입 (이미지에 굽지 않는다)
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static .next/static
 COPY --from=build /app/public public
