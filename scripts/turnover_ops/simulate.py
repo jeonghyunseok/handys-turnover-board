@@ -2,11 +2,12 @@
 
 데모 시계(app.clock.mode=demo)를 옮기며 실제 API 로 하루를 재생한다.
 게스트 퇴실 시각, 청소 실제 소요, 이슈·점검 반려는 예약번호 기반 seed 로 고정해서
-**같은 하루를 작업 순서 전략만 바꿔** 비교할 수 있다.
+**같은 하루를 운영 방식만 바꿔** 비교할 수 있다.
 
-전략
+전략 (두 가지 변화 — 작업 순서, 얼리 체크인 승인 — 의 효과를 분리하기 위해 3단계)
 - naive: 현재 방식 가정. 아침에 공유한 목록(객실 번호순)대로 청소, 얼리 체크인은 확인 없이 승인
-- board: 턴오버 보드 순서(위험 등급 → 여유시간)대로 청소, 얼리 체크인은 영향 미리보기 후 승인
+- order: 보드의 작업 순번(인력 경합 반영)대로 청소, 얼리 체크인은 여전히 확인 없이 승인
+- board: order + 얼리 체크인은 영향 미리보기 후 승인/역제안
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from datetime import date, datetime, time, timedelta
 
 from . import KST
 from .api import ApiError, TurnoverApi
+
+STRATEGIES = ("naive", "order", "board")
 
 INSPECTION_MINUTES = 10
 
@@ -72,8 +75,8 @@ class DaySimulation:
         early_checkin_request: tuple[str, str] | None = ("11:30", "13:00"),
         verbose: bool = True,
     ):
-        if strategy not in ("board", "naive"):
-            raise ValueError("strategy 는 board | naive")
+        if strategy not in STRATEGIES:
+            raise ValueError(f"strategy 는 {' | '.join(STRATEGIES)}")
         self.api = api
         self.day = day
         self.strategy = strategy
@@ -211,7 +214,7 @@ class DaySimulation:
         room, inbound = target["room"]["number"], target["inbound"]
         wanted_at = self._at(wanted)
 
-        if self.strategy == "naive":
+        if self.strategy in ("naive", "order"):
             self.api.reschedule(inbound["reservationId"], check_in_at=wanted_at, actor="CS")
             self._say(now, f"CS: {room} 얼리 체크인 {wanted} 요청 → 확인 없이 승인")
             return
@@ -259,6 +262,6 @@ class DaySimulation:
             hk.started_at, hk.finish_at = now, now + timedelta(minutes=minutes)
             slack = t["risk"]["slackMinutes"]
             hint = f" · 여유 {slack}분" if slack is not None else ""
-            if self.strategy == "board" and t["priority"]:
+            if self.strategy != "naive" and t["priority"]:
                 hint = f" · 순번 {t['priority']}{hint}" + (" · 후순위 조정" if t["deferred"] else "")
             self._say(now, f"{hk.name}: {t['room']['number']}({t['room']['typeLabel']}) 청소 시작 · 예상 {minutes}분{hint}")

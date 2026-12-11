@@ -113,8 +113,8 @@ export interface RiskSnapshot {
 
 export interface ScheduleImpact {
   reservationId: number;
-  inboundTurnover: { turnoverId: number; roomNumber: string; before: RiskSnapshot; after: RiskSnapshot } | null;
-  outboundTurnover: { turnoverId: number; roomNumber: string; before: RiskSnapshot; after: RiskSnapshot } | null;
+  inboundTurnover: TurnoverImpact | null;
+  outboundTurnover: TurnoverImpact | null;
   conflict: string | null;
   safe: boolean;
 }
@@ -133,4 +133,13 @@ export interface SlaMetrics {
   issuesReported: number;
   cleanTimeByType: { roomType: string; label: string; standardMinutes: number; actualAvgMinutes: number | null; samples: number }[];
   daily: { date: string; decided: number; onTime: number; onTimeRate: number | null }[];
+}
+
+export interface TurnoverImpact {
+  turnoverId: number;
+  roomNumber: string;
+  before: RiskSnapshot;
+  after: RiskSnapshot;
+  /** 이 변경 때문에 새로 마감을 넘기게 되는 다른 방 (인력 경합) */
+  otherRoomsNewlyLate: string[];
 }
