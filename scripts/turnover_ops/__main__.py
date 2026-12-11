@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import KST, pms_csv, report, sample_data
 from .api import ApiError, TurnoverApi
-from .simulate import DaySimulation
+from .simulate import STRATEGIES, DaySimulation
 
 
 def _api(args) -> TurnoverApi:
@@ -85,12 +85,12 @@ def _parse_seeds(spec: str | None, default: int) -> list[int]:
 def cmd_compare(args) -> int:
     api = _api(args)
     seeds = _parse_seeds(args.seeds, args.seed)
-    totals = {"naive": [0, 0], "board": [0, 0]}
+    totals = {k: [0, 0] for k in STRATEGIES}
     per_seed = []
     last = {}
     for seed in seeds:
         rates = {}
-        for strategy in ("naive", "board"):
+        for strategy in STRATEGIES:
             if len(seeds) == 1:
                 print(f"\n=== {strategy} ===")
             _seed_day(api, args.property, args.date, seed) if len(seeds) == 1 else _seed_day_quiet(api, args.property, args.date, seed)
@@ -105,7 +105,8 @@ def cmd_compare(args) -> int:
     def pct(on, dec):
         return "-" if not dec else f"{on / dec * 100:.1f}%"
 
-    print("\n같은 예약·같은 인력·같은 게스트 행동, 작업 순서 전략만 다름\n")
+    print("\n같은 예약·같은 인력·같은 게스트 행동. 다른 것은 운영 방식뿐")
+    print("naive = 객실 번호순 + 얼리 체크인 무조건 승인 / order = 보드 작업 순번 + 무조건 승인 / board = 보드 작업 순번 + 미리보기 후 승인\n")
     if len(seeds) == 1:
         print("| 전략 | 정시 준비율 | SLA 위반 | 평균 경보 리드타임 | 위반 객실 |")
         print("|---|---|---|---|---|")
@@ -114,16 +115,17 @@ def cmd_compare(args) -> int:
             lead = "-" if m["avgEarlyWarningLeadMinutes"] is None else f"{m['avgEarlyWarningLeadMinutes']:.0f}분"
             print(f"| {r.strategy} | {pct(m['onTime'], m['decided'])} ({m['onTime']}/{m['decided']}) | {m['late']} | {lead} | {', '.join(r.late_rooms) or '-'} |")
     else:
-        print("| seed | naive | board | 차이(건) |")
-        print("|---|---|---|---|")
+        print("| seed | naive | order | board | board − naive (건) |")
+        print("|---|---|---|---|---|")
         better = worse = 0
         for seed, m in per_seed:
             diff = m["board"]["onTime"] - m["naive"]["onTime"]
             better += diff > 0
             worse += diff < 0
-            print(f"| {seed} | {pct(m['naive']['onTime'], m['naive']['decided'])} | {pct(m['board']['onTime'], m['board']['decided'])} | {diff:+d} |")
-        print(f"| **합계** | **{pct(*totals['naive'])}** ({totals['naive'][0]}/{totals['naive'][1]}) "
-              f"| **{pct(*totals['board'])}** ({totals['board'][0]}/{totals['board'][1]}) | 개선 {better} · 동일 {len(seeds) - better - worse} · 악화 {worse} |")
+            cells = " | ".join(pct(m[k]["onTime"], m[k]["decided"]) for k in STRATEGIES)
+            print(f"| {seed} | {cells} | {diff:+d} |")
+        cells = " | ".join(f"**{pct(*totals[k])}** ({totals[k][0]}/{totals[k][1]})" for k in STRATEGIES)
+        print(f"| **합계** | {cells} | 개선 {better} · 동일 {len(seeds) - better - worse} · 악화 {worse} |")
     print("\n※ 마지막 실행(board) 결과가 보드에 남아 있습니다.")
     return 0
 
@@ -171,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("simulate", help="하루 운영 시뮬레이션 (데모 모드 필요)")
     common(p)
-    p.add_argument("--strategy", choices=["board", "naive"], default="board")
+    p.add_argument("--strategy", choices=list(STRATEGIES), default="board")
     p.add_argument("--housekeepers", type=int)
     p.add_argument("--keep", action="store_true", help="초기화·샘플 적재 없이 현재 데이터로 실행")
     p.add_argument("--until", default="17:00", help="이 시각(HH:MM)에서 멈춤. 화면 데모용으로 하루 중간에 세울 때 사용")

@@ -137,8 +137,14 @@ class TurnoverFlowIntegrationTest {
         assertEquals("ON_TRACK", impact["inboundTurnover"]["before"]["level"].asText())
         assertEquals("CRITICAL", impact["inboundTurnover"]["after"]["level"].asText())
 
+        // '주의'로 떨어지는 승인도 막는다: 퇴실 지연·청소 편차를 흡수할 버퍼가 없다
+        val tight = mvc.get("/api/reservations/$inboundId/schedule-impact?checkInAt=${kst("12:30")}").json()
+        assertEquals("AT_RISK", tight["inboundTurnover"]["after"]["level"].asText())
+        assertFalse(tight["safe"].asBoolean())
+
         val safe = mvc.get("/api/reservations/$inboundId/schedule-impact?checkInAt=${kst("13:30")}").json()
         assertTrue(safe["safe"].asBoolean())
+        assertEquals(0, safe["inboundTurnover"]["otherRoomsNewlyLate"].size())
 
         assertEquals("ON_TRACK", board().turnoverOf("301")["risk"]["level"].asText(), "미리보기는 저장하지 않는다")
     }
