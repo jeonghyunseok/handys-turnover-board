@@ -17,6 +17,7 @@ from datetime import datetime, tzinfo
 from pathlib import Path
 
 from . import KST
+from .safety import csv_cell, terminal
 
 HEADERS = ["예약번호", "지점코드", "객실번호", "채널", "투숙객", "체크인", "체크아웃", "상태"]
 
@@ -74,7 +75,7 @@ def parse(text: str, tz: tzinfo = KST) -> ParseResult:
 
     seen: dict[str, int] = {}
     for line_no, raw in enumerate(reader, start=2):
-        rec = {k: (v or "").strip() for k, v in raw.items() if k}
+        rec = {k: terminal(v or "").strip() for k, v in raw.items() if k}
         ext_id = rec["예약번호"]
         try:
             if not ext_id:
@@ -109,7 +110,13 @@ def parse(text: str, tz: tzinfo = KST) -> ParseResult:
     return result
 
 
+MAX_FILE_BYTES = 20 * 1024 * 1024  # 하루치 export 는 수백 KB. 잘못된 파일로 메모리를 소진하지 않게
+
+
 def parse_file(path: Path, tz: tzinfo = KST) -> ParseResult:
+    size = path.stat().st_size
+    if size > MAX_FILE_BYTES:
+        raise ValueError(f"파일이 너무 큽니다 ({size // 1024 // 1024}MB > {MAX_FILE_BYTES // 1024 // 1024}MB)")
     return parse(path.read_text(encoding="utf-8-sig"), tz)
 
 
@@ -122,9 +129,9 @@ def write(rows: list[dict], path: Path) -> None:
         w = csv.writer(f)
         w.writerow(HEADERS)
         for r in rows:
-            w.writerow([
+            w.writerow([csv_cell(v) for v in (
                 r["externalId"], r["propertyCode"], r["roomNumber"], reverse_channel.get(r["channel"], "기타"), r["guestName"],
                 datetime.fromisoformat(r["checkInAt"]).astimezone(KST).strftime("%Y-%m-%d %H:%M"),
                 datetime.fromisoformat(r["checkOutAt"]).astimezone(KST).strftime("%Y-%m-%d %H:%M"),
                 reverse_status[r["status"]],
-            ])
+            )])

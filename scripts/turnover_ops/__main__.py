@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import KST, pms_csv, report, sample_data
 from .api import ApiError, TurnoverApi
+from .safety import terminal
 from .simulate import STRATEGIES, DaySimulation
 
 
@@ -41,7 +42,7 @@ def cmd_sample(args) -> int:
 def cmd_load(args) -> int:
     parsed = pms_csv.parse_file(Path(args.csv))
     for e in parsed.errors:
-        print(f"  ✗ 파싱 오류 {e}", file=sys.stderr)
+        print(f"  ✗ 파싱 오류 {terminal(e)}", file=sys.stderr)
     if not parsed.rows:
         print("적재할 행이 없습니다.", file=sys.stderr)
         return 1
@@ -51,7 +52,7 @@ def cmd_load(args) -> int:
     result = _api(args).import_reservations(parsed.rows)
     print(f"적재: 신규 {result['created']} · 변경 {result['updated']} · 동일 {result['unchanged']} · 거절 {len(result['rejected'])}")
     for r in result["rejected"]:
-        print(f"  ✗ {r['externalId']}: {r['reason']}", file=sys.stderr)
+        print(f"  ✗ {terminal(r['externalId'])}: {terminal(r['reason'])}", file=sys.stderr)
     return 0 if not (parsed.errors or result["rejected"]) else 2
 
 
@@ -196,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except ApiError as e:
-        print(f"API 오류: {e}", file=sys.stderr)
+        print(f"API 오류: {terminal(e)}", file=sys.stderr)
         return 1
     except OSError as e:
         print(f"연결 실패({args.api}): {e}", file=sys.stderr)
