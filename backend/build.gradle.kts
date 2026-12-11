@@ -53,3 +53,6 @@ allOpen {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+// 실행 가능한 bootJar 하나만 만든다 (컨테이너 이미지에서 jar 를 고르지 않도록)
+tasks.named<Jar>("jar") { enabled = false }

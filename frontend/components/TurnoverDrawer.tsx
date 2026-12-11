@@ -239,12 +239,21 @@ function StayCard({
                     마감 {hhmm(affected.before.deadline)} → {hhmm(affected.after.deadline)} · 여유 {duration(affected.before.slackMinutes)} →{" "}
                     {duration(affected.after.slackMinutes)}
                   </div>
+                  {affected.otherRoomsNewlyLate.length > 0 && (
+                    <div className="secondary" style={{ marginTop: 4 }}>
+                      인력이 이 방으로 몰리면서 {affected.otherRoomsNewlyLate.join(", ")}호가 새로 늦어집니다
+                    </div>
+                  )}
                 </>
               ) : (
                 <div>영향받는 턴오버 없음</div>
               )}
               <div className="row" style={{ marginTop: 10 }}>
-                <strong>{impact.safe ? "제시간 준비 가능 — 승인해도 됩니다" : "준비가 늦어질 수 있습니다"}</strong>
+                <strong>{impact.safe
+                    ? "여유를 두고 준비 가능 — 승인해도 됩니다"
+                    : affected && affected.after.level === "AT_RISK" && affected.otherRoomsNewlyLate.length === 0
+                      ? "빠듯합니다 — 퇴실 지연·청소 편차를 흡수할 여유가 없습니다"
+                      : "준비가 늦어질 수 있습니다"}</strong>
                 <span className="spacer" />
                 {!impact.conflict && (
                   <button className={`btn btn-sm ${impact.safe ? "btn-primary" : "btn-accent"}`} onClick={apply}>

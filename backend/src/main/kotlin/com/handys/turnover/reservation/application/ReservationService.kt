@@ -1,5 +1,6 @@
 package com.handys.turnover.reservation.application
 
+import com.handys.turnover.turnover.domain.isProjectedLate
 import com.handys.turnover.common.DomainRuleViolation
 import com.handys.turnover.common.NotFound
 import com.handys.turnover.property.domain.PropertyRepository
@@ -50,12 +51,30 @@ data class ScheduleImpact(
     val outboundTurnover: TurnoverImpact?,
     val conflict: String?,
 ) {
+    /**
+     * 승인해도 되는가.
+     * - 해당 방이 승인 후에도 '정상'(여유 > 주의 기준)이어야 한다. 승인은 게스트에게 하는 약속이라 되돌리기 어렵고,
+     *   퇴실 지연·청소 편차를 흡수할 버퍼 없이 '주의'로 승인하면 실제로 늦는다 (시뮬레이션으로 확인, docs/04)
+     * - 같은 날 인력을 나눠 쓰는 다른 방이 새로 늦어지면 안 된다
+     */
     val safe: Boolean
         get() = conflict == null &&
-            listOfNotNull(inboundTurnover, outboundTurnover).none { it.after.rank <= 1 }
+            listOfNotNull(inboundTurnover, outboundTurnover).all { it.after.rank >= SAFE_MIN_RANK && it.otherRoomsNewlyLate.isEmpty() }
+
+    companion object {
+        /** ON_TRACK 이상 (BREACHED 0, CRITICAL 1, AT_RISK 2 는 승인 불가) */
+        const val SAFE_MIN_RANK = 3
+    }
 }
 
-data class TurnoverImpact(val turnoverId: Long, val roomNumber: String, val before: RiskView, val after: RiskView)
+data class TurnoverImpact(
+    val turnoverId: Long,
+    val roomNumber: String,
+    val before: RiskView,
+    val after: RiskView,
+    /** 이 변경 때문에 새로 마감을 넘기게 되는 다른 방 (인력 경합) */
+    val otherRoomsNewlyLate: List<String>,
+)
 
 @Service
 class ReservationService(
@@ -212,9 +231,14 @@ class ReservationService(
     }
 
     private fun impactOf(t: com.handys.turnover.turnover.domain.Turnover, now: Instant, override: ScheduleOverride): TurnoverImpact {
-        val before = planning.planFor(t, now)
-        val after = planning.planFor(t, now, mapOf(t.id to override))
-        return TurnoverImpact(t.id, before.room.number, RiskView.of(before.risk), RiskView.of(after.risk))
+        val beforeDay = planning.planDay(t.propertyId, t.businessDate, now)
+        val afterDay = planning.planDay(t.propertyId, t.businessDate, now, mapOf(t.id to override))
+        val before = beforeDay.find(t.id)
+        val after = afterDay.find(t.id)
+        fun lateRooms(day: com.handys.turnover.turnover.application.PlannedDay) =
+            day.contexts.filter { it.turnover.id != t.id && it.risk.level.isProjectedLate }.map { it.room.number }.toSet()
+        val newlyLate = (lateRooms(afterDay) - lateRooms(beforeDay)).sorted()
+        return TurnoverImpact(t.id, before.room.number, RiskView.of(before.risk), RiskView.of(after.risk), newlyLate)
     }
 
     private fun findConflict(roomId: Long, checkIn: Instant, checkOut: Instant, excludeId: Long?): Reservation? =
