@@ -5,7 +5,7 @@
 ```
                  ┌───────────── Vercel ─────────────┐
  운영 매니저 ──▶ │ Next.js  /board  /metrics         │
- 하우스키퍼  ──▶ │          /housekeeper (모바일)    │── /api/* rewrite ──┐
+ 하우스키퍼  ──▶ │          /housekeeper (모바일)    │── /api/* BFF ──────┐
                  └───────────────────────────────────┘                    │
                                                                           ▼
                  ┌──────────────── AWS (ap-northeast-2) ───────────────────────┐
@@ -89,8 +89,8 @@ envs/prod       위 모듈 조합. 출력값 api_url → Vercel 의 API_BASE_URL
 | NAT | 1개 (비용) | AZ 별 NAT |
 | RDS | Single-AZ, `db.t4g.micro` | `db_multi_az = true` |
 | 상태 파일 | 로컬 (`backend "s3"` 주석) | S3 + 잠금 |
-| HTTPS | `certificate_arn` 주면 443 + 80→443 리다이렉트 | ACM 인증서 연결 |
+| HTTPS | `certificate_arn` 필수, 80→443 리다이렉트, WAF 연결 | — |
 
-프런트엔드는 Vercel: `API_BASE_URL` 하나만 설정하면 Next.js rewrite 로 `/api/*` 를 ALB 로 넘긴다. 브라우저는 같은 출처로만 호출하므로 CORS 가 필요 없고, 백엔드 주소가 번들에 노출되지 않는다.
+프런트엔드는 Vercel: `API_BASE_URL` 과 `API_TOKEN` 을 서버 환경변수로 둔다. `/api/*` 는 Next.js Route Handler(BFF)가 받아 **화면이 쓰는 API 만 허용 목록으로 통과**시키고, 서버에서 서비스 토큰을 붙여 ALB 로 넘긴다. 브라우저는 같은 출처로만 호출하므로 CORS 가 필요 없고, 백엔드 주소와 토큰이 번들에 노출되지 않는다. 보안 설계 전체는 [05. 보안 점검](05-security.md).
 
-CI (`.github/workflows/ci.yml`): 백엔드 테스트(PostgreSQL 서비스 컨테이너) · 프런트 타입체크/테스트/빌드 · Python 테스트 · `terraform fmt/validate`.
+CI (`.github/workflows/ci.yml`): 백엔드 테스트(PostgreSQL 서비스 컨테이너) · 프런트 타입체크/테스트/빌드/audit · Python ruff/테스트 · `terraform fmt/validate` · gitleaks. 모든 Action 은 커밋 SHA 로 고정하고 워크플로 권한은 읽기 전용.

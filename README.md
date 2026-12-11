@@ -86,9 +86,9 @@ deadline 은 **저장하지 않는다.** 조회할 때마다 현재 예약에서
 ## 5. 아키텍처
 
 ```
-Next.js (Vercel) ──/api rewrite──▶ ALB ─▶ ECS Fargate: Spring Boot (Kotlin) ─▶ RDS PostgreSQL
+브라우저 ─▶ Next.js (Vercel) ─BFF: 허용 목록 + 서비스 토큰─▶ WAF · ALB(HTTPS) ─▶ ECS Fargate: Spring Boot (Kotlin) ─▶ RDS PostgreSQL (SSL)
                                                └ RiskMonitor (30초) → TurnoverBecameCritical
-Python turnover_ops ──REST──▶ (PMS CSV 적재 · 시뮬레이션 · 리포트)
+Python turnover_ops ──REST + 토큰──▶ (PMS CSV 적재 · 시뮬레이션 · 리포트)
 ```
 
 | | |
@@ -97,7 +97,7 @@ Python turnover_ops ──REST──▶ (PMS CSV 적재 · 시뮬레이션 · �
 | `frontend/` | Next.js 15 · React 19 · CSS Modules. 디자인 토큰은 핸디즈 공식 사이트 CSS 에서 추출했다 (`styles/tokens.css`) |
 | `scripts/` | Python 3.13, 표준 라이브러리만 사용 (`turnover_ops`) |
 | `infra/terraform/` | VPC · ECR · RDS · ECS Fargate + ALB 모듈, `envs/prod` |
-| `.github/workflows/ci.yml` | 백엔드(PostgreSQL 서비스) · 프런트 · Python · Terraform 검사 |
+| `.github/workflows/ci.yml` | 백엔드(PostgreSQL 서비스) · 프런트(audit 포함) · Python(ruff 포함) · Terraform · 비밀값 스캔(gitleaks). Action 은 SHA 고정 |
 
 설계 결정과 트레이드오프, API 목록 → [아키텍처](docs/02-architecture.md)
 
@@ -112,8 +112,10 @@ docker compose up --build
 브라우저에서 http://localhost:3000 을 연다. 데모 데이터로 하루를 재생하려면 아래 명령을 실행한다.
 
 ```bash
-cd scripts && python3 -m turnover_ops simulate --property GANGNAM --date 2026-12-14 --until 12:20
+cd scripts && TURNOVER_API_TOKEN=local-dev-token python3 -m turnover_ops simulate --property GANGNAM --date 2026-12-14 --until 12:20
 ```
+
+백엔드 API 는 서비스 토큰이 있어야 열린다. 로컬 기본값은 `local-dev-token` 이고, 바꾸려면 `.env.example` 을 `.env` 로 복사해 수정한다.
 
 `--until 12:20` 은 하루 중간에 멈춰서 보드에 위험한 방이 남아 있는 상태를 보여준다. 끝까지 돌리려면 이 옵션을 빼면 된다.
 
@@ -134,22 +136,37 @@ cd scripts && python3 -m turnover_ops compare --property GANGNAM --date 2026-12-
 ```
 
 `CLOCK_MODE=demo` 이면 시뮬레이터가 서버 시계를 옮길 수 있다. 운영(`system`)에서는 데모 API 자체가 만들어지지 않는다.
+로컬 개발에서 `API_TOKEN` 을 비워 두면 토큰 검사를 생략한다. 운영(`SECURITY_REQUIRED=true`)에서는 토큰이 없으면 기동 자체를 거부한다.
 
 ### 테스트
 
 | | 명령 | 결과 |
 |---|---|---|
-| 백엔드 | `cd backend && ./gradlew test` | 52 통과 (위험 계산 · 상태 머신 · 작업 계획 단위 테스트 + 실제 PostgreSQL 통합 테스트) |
-| 프런트 | `cd frontend && npm run lint && npm test && npm run build` | 타입체크 · 7 통과 · 빌드 |
-| Python | `cd scripts && python3 -m pytest -q` | 9 통과 |
+| 백엔드 | `cd backend && ./gradlew test` | 64 통과 (위험 계산 · 상태 머신 · 작업 계획 단위 테스트 + 실제 PostgreSQL 통합 테스트 + 보안 테스트) |
+| 프런트 | `cd frontend && npm run lint && npm test && npm run build` | 타입체크(strict) · 10 통과 · 빌드 · `npm audit` 0건 |
+| Python | `cd scripts && ruff check . && python3 -m pytest -q` | ruff 통과 · 18 통과 |
 | Terraform | `cd infra/terraform && terraform fmt -check -recursive && terraform -chdir=envs/prod init -backend=false && terraform -chdir=envs/prod validate` | 통과 |
 
-## 7. AI 활용과 검토
+## 7. 보안
+
+작은 과제라도 "운영에 그대로 올라가도 사고가 나지 않는가"를 기준으로 **다섯 바퀴** 점검했다. 항목마다 막는 코드와 확인하는 테스트를 짝지었다.
+
+| 바퀴 | 놓치기 쉬운 것 → 조치 |
+|---|---|
+| API 경계 | 인증 없음 → 서비스 토큰 · 운영에 데모 설정 → **기동 거부** · DB 보다 긴 입력 500 → 400 · 오류에 내부 클래스명 → errorId |
+| 데이터·출력 | 게스트 이름 `=HYPERLINK(...)` → CSV 수식 주입 차단 · 헤더 줄바꿈으로 이력 위조 차단 · 이름 마스킹 |
+| 프런트 | 브라우저가 모든 API 호출 가능 → **BFF 허용 목록**, 토큰은 서버에만 · CSP 등 보안 헤더 |
+| 인프라 | HTTPS 강제 · WAF · egress 443/5432 만 · read-only 컨테이너 · RDS SSL 강제 · 비밀값 tfstate 미보관 |
+| 공급망·CI | Action SHA 고정 · CI 토큰 읽기 전용 · `--ignore-scripts` · npm audit · gitleaks · Dependabot |
+
+위협별 코드 위치·테스트 이름·직접 확인하는 명령·알고 있는 한계 → [보안 점검](docs/05-security.md)
+
+## 8. AI 활용과 검토
 
 코딩 에이전트와 함께 만들었다. AI 가 낸 결과는 **원문 대조, 테스트, 시뮬레이션, 화면 확인**을 통과한 것만 남겼다.
 위의 "처음 방식은 더 나빴다"와 "미리보기 효과 0"이 그 과정에서 걸러진 대표 사례다. → [AI 활용 및 검토 기록](docs/04-ai-collaboration-log.md)
 
-## 8. 인터뷰에서 확인하고 싶은 것
+## 9. 인터뷰에서 확인하고 싶은 것
 
 1. 객실 준비 상태는 지금 어디서, 누가 관리하나? (PMS 상태값 / 외주 청소 시스템 / 메신저)
 2. 실제 퇴실 시각을 도어락 이벤트로 받을 수 있나? → 퇴실 확인 자동 전이
