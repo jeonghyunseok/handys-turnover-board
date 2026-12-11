@@ -1,5 +1,6 @@
 package com.handys.turnover.turnover.application
 
+import org.springframework.orm.ObjectOptimisticLockingFailureException
 import com.handys.turnover.common.BadRequest
 import com.handys.turnover.property.domain.HousekeeperRepository
 import com.handys.turnover.common.NotFound
@@ -35,7 +36,7 @@ class TurnoverCommandService(
     fun transition(turnoverId: Long, action: TurnoverAction, actor: String, note: String?, expectedVersion: Long?): TurnoverView {
         val turnover = load(turnoverId)
         if (expectedVersion != null && expectedVersion != turnover.version) {
-            throw org.springframework.orm.ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
+            throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
         val now = clock.instant()
         val deadline = if (action == TurnoverAction.PASS_INSPECTION) planning.planFor(turnover, now).risk.deadline else null

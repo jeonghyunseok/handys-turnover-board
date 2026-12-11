@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -257,5 +258,20 @@ class TurnoverFlowIntegrationTest {
         val outId = board().turnoverOf("301")["outbound"]["reservationId"].asLong()
         mvc.post("/api/reservations/$outId/cancel").andExpect { status { isOk() } }
         assertEquals(0, board()["summary"]["total"].asInt())
+    }
+
+    @Test
+    fun `없는 지점은 빈 목록이 아니라 404, 다른 지점 하우스키퍼는 배정할 수 없다`() {
+        standardDay()
+        mvc.get("/api/properties/9999/housekeepers").andExpect { status { isNotFound() } }
+        val id = board().turnoverOf("301")["id"].asLong()
+        mvc.put("/api/turnovers/$id/assignee") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"assignee":"정유나"}""" // 제주 소속
+        }.andExpect { status { isBadRequest() } }
+        mvc.put("/api/turnovers/$id/assignee") {
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"assignee":"김하늘"}"""
+        }.andExpect { status { isOk() } }
     }
 }

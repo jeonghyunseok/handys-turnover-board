@@ -1,10 +1,9 @@
 package com.handys.turnover.api
 
-import com.handys.turnover.common.NotFound
 import com.handys.turnover.common.stripControlChars
-import com.handys.turnover.property.domain.HousekeeperRepository
-import com.handys.turnover.property.domain.PropertyRepository
-import com.handys.turnover.property.domain.RoomRepository
+import com.handys.turnover.property.application.HousekeeperView
+import com.handys.turnover.property.application.PropertyQueryService
+import com.handys.turnover.property.application.PropertyView
 import com.handys.turnover.reservation.application.ImportResult
 import com.handys.turnover.reservation.application.ReservationImportRow
 import com.handys.turnover.reservation.application.ReservationService
@@ -34,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.net.URLDecoder
 import java.time.Instant
 import java.time.LocalDate
 
@@ -42,34 +42,25 @@ const val ACTOR_HEADER = "X-Actor"
 
 /** HTTP 헤더는 latin-1 만 허용하므로 클라이언트는 한글 이름을 퍼센트 인코딩해서 보낸다. */
 fun decodeActor(raw: String): String =
-    runCatching { java.net.URLDecoder.decode(raw.take(300), Charsets.UTF_8) }.getOrDefault(raw)
+    runCatching { URLDecoder.decode(raw.take(300), Charsets.UTF_8) }.getOrDefault(raw)
         .stripControlChars().trim().take(50).ifBlank { "unknown" }
-
-data class PropertyView(val id: Long, val code: String, val name: String, val timezone: String, val roomCount: Int)
-data class HousekeeperView(val id: Long, val name: String)
 
 @RestController
 @RequestMapping("/api/properties")
 class PropertyController(
-    private val propertyRepository: PropertyRepository,
-    private val roomRepository: RoomRepository,
-    private val housekeeperRepository: HousekeeperRepository,
+    private val properties: PropertyQueryService,
     private val queries: TurnoverQueryService,
     private val commands: TurnoverCommandService,
     private val metrics: MetricsService,
 ) {
     @GetMapping
-    fun list(): List<PropertyView> = propertyRepository.findAll().sortedBy { it.id }.map {
-        PropertyView(it.id, it.code, it.name, it.timezone, roomRepository.findByPropertyId(it.id).size)
-    }
+    fun list(): List<PropertyView> = properties.list()
 
     @GetMapping("/{propertyId}/rooms")
-    fun rooms(@PathVariable propertyId: Long): List<RoomView> =
-        roomRepository.findByPropertyId(propertyId).sortedBy { it.number }.map { RoomView.of(it) }
+    fun rooms(@PathVariable propertyId: Long): List<RoomView> = properties.rooms(propertyId)
 
     @GetMapping("/{propertyId}/housekeepers")
-    fun housekeepers(@PathVariable propertyId: Long): List<HousekeeperView> =
-        housekeeperRepository.findByPropertyIdOrderByName(propertyId).map { HousekeeperView(it.id, it.name) }
+    fun housekeepers(@PathVariable propertyId: Long): List<HousekeeperView> = properties.housekeepers(propertyId)
 
     /** 운영 매니저 턴오버 보드 */
     @GetMapping("/{propertyId}/board")
@@ -170,7 +161,6 @@ data class ScheduleRequest(val checkInAt: Instant? = null, val checkOutAt: Insta
 @RequestMapping("/api/reservations")
 class ReservationController(
     private val reservations: ReservationService,
-    private val reservationRepository: com.handys.turnover.reservation.domain.ReservationRepository,
 ) {
     /** PMS export 적재 (Python 로더가 호출) */
     @PostMapping("/import")
@@ -180,8 +170,7 @@ class ReservationController(
     ): ImportResult = reservations.import(req.reservations.map { it.toRow() }, decodeActor(actor))
 
     @GetMapping("/{id}")
-    fun get(@PathVariable id: Long): StayView =
-        StayView.of(reservationRepository.findById(id).orElseThrow { NotFound("예약 $id 없음") })
+    fun get(@PathVariable id: Long): StayView = StayView.of(reservations.find(id))
 
     /** 얼리 체크인 / 레이트 체크아웃 승인 전 영향 미리보기 (저장하지 않음) */
     @GetMapping("/{id}/schedule-impact")

@@ -1,5 +1,7 @@
 package com.handys.turnover.reservation.application
 
+import com.handys.turnover.turnover.application.PlannedDay
+import com.handys.turnover.turnover.domain.Turnover
 import java.time.Duration
 import com.handys.turnover.common.requireRequest
 import com.handys.turnover.turnover.domain.isProjectedLate
@@ -239,12 +241,12 @@ class ReservationService(
         return ScheduleImpact(reservation.id, inboundImpact, outboundImpact, conflict)
     }
 
-    private fun impactOf(t: com.handys.turnover.turnover.domain.Turnover, now: Instant, override: ScheduleOverride): TurnoverImpact {
+    private fun impactOf(t: Turnover, now: Instant, override: ScheduleOverride): TurnoverImpact {
         val beforeDay = planning.planDay(t.propertyId, t.businessDate, now)
         val afterDay = planning.planDay(t.propertyId, t.businessDate, now, mapOf(t.id to override))
         val before = beforeDay.find(t.id)
         val after = afterDay.find(t.id)
-        fun lateRooms(day: com.handys.turnover.turnover.application.PlannedDay) =
+        fun lateRooms(day: PlannedDay) =
             day.contexts.filter { it.turnover.id != t.id && it.risk.level.isProjectedLate }.map { it.room.number }.toSet()
         val newlyLate = (lateRooms(afterDay) - lateRooms(beforeDay)).sorted()
         return TurnoverImpact(t.id, before.room.number, RiskView.of(before.risk), RiskView.of(after.risk), newlyLate)
@@ -281,7 +283,9 @@ class ReservationService(
         if (r.guestName != row.guestName || r.channel != channel) add("게스트 정보")
     }
 
-    private fun load(id: Long) = reservationRepository.findById(id).orElseThrow { NotFound("예약 $id 없음") }
+    fun find(id: Long): Reservation = reservationRepository.findById(id).orElseThrow { NotFound("예약 $id 없음") }
+
+    private fun load(id: Long) = find(id)
 
     private fun fmt(i: Instant, zone: ZoneId) = DateTimeFormatter.ofPattern("MM/dd HH:mm").withZone(zone).format(i)
 }
