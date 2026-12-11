@@ -1,0 +1,14 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/turnover_test}
+    username: ${DB_USERNAME:turnover}
+    password: ${DB_PASSWORD:turnover}
+
+app:
+  clock:
+    mode: demo
+
+turnover:
+  monitor:
+    # 테스트에서는 스케줄러 대신 명시적으로 evaluate() 를 호출한다
+    interval: PT24H

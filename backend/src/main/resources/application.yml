@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: turnover-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/turnover}
+    username: ${DB_USERNAME:turnover}
+    password: ${DB_PASSWORD:turnover}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  clock:
+    # system | demo (demo: 시뮬레이터가 시계를 조작할 수 있음)
+    mode: ${CLOCK_MODE:system}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+turnover:
+  monitor:
+    interval: PT30S
+  sla:
+    inspection-minutes: 10
+    safety-margin-minutes: 15
+    at-risk-threshold-minutes: 60
+    min-remaining-clean-minutes: 5
+    clean-minutes:
+      STUDIO: 40
+      DOUBLE: 50
+      FAMILY: 80
+      PENTHOUSE: 120
