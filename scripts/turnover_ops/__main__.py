@@ -1,10 +1,10 @@
 """CLI.
 
-    python -m turnover_ops sample   --property GANGNAM --date 2026-12-14 --out out/pms-export.csv
-    python -m turnover_ops load     out/pms-export.csv
-    python -m turnover_ops simulate --property GANGNAM --date 2026-12-14 --strategy board
-    python -m turnover_ops compare  --property GANGNAM --date 2026-12-14
-    python -m turnover_ops report   --property GANGNAM --date 2026-12-14
+python -m turnover_ops sample   --property GANGNAM --date 2026-12-14 --out out/pms-export.csv
+python -m turnover_ops load     out/pms-export.csv
+python -m turnover_ops simulate --property GANGNAM --date 2026-12-14 --strategy board
+python -m turnover_ops compare  --property GANGNAM --date 2026-12-14
+python -m turnover_ops report   --property GANGNAM --date 2026-12-14
 """
 
 from __future__ import annotations
@@ -50,7 +50,10 @@ def cmd_load(args) -> int:
         print(f"[dry-run] 유효 {len(parsed.rows)}건, 오류 {len(parsed.errors)}건")
         return 0 if not parsed.errors else 2
     result = _api(args).import_reservations(parsed.rows)
-    print(f"적재: 신규 {result['created']} · 변경 {result['updated']} · 동일 {result['unchanged']} · 거절 {len(result['rejected'])}")
+    print(
+        f"적재: 신규 {result['created']} · 변경 {result['updated']} · "
+        f"동일 {result['unchanged']} · 거절 {len(result['rejected'])}"
+    )
     for r in result["rejected"]:
         print(f"  ✗ {terminal(r['externalId'])}: {terminal(r['reason'])}", file=sys.stderr)
     return 0 if not (parsed.errors or result["rejected"]) else 2
@@ -69,7 +72,16 @@ def cmd_simulate(args) -> int:
     api = _api(args)
     if not args.keep:
         _seed_day(api, args.property, args.date, args.seed)
-    sim = DaySimulation(api, args.property, args.date, strategy=args.strategy, seed=args.seed, housekeepers=args.housekeepers, end=args.until, verbose=not args.quiet)
+    sim = DaySimulation(
+        api,
+        args.property,
+        args.date,
+        strategy=args.strategy,
+        seed=args.seed,
+        housekeepers=args.housekeepers,
+        end=args.until,
+        verbose=not args.quiet,
+    )
     sim.run()
     return 0
 
@@ -94,8 +106,18 @@ def cmd_compare(args) -> int:
         for strategy in STRATEGIES:
             if len(seeds) == 1:
                 print(f"\n=== {strategy} ===")
-            _seed_day(api, args.property, args.date, seed) if len(seeds) == 1 else _seed_day_quiet(api, args.property, args.date, seed)
-            sim = DaySimulation(api, args.property, args.date, strategy=strategy, seed=seed, housekeepers=args.housekeepers, verbose=args.verbose)
+            _seed_day(api, args.property, args.date, seed) if len(seeds) == 1 else _seed_day_quiet(
+                api, args.property, args.date, seed
+            )
+            sim = DaySimulation(
+                api,
+                args.property,
+                args.date,
+                strategy=strategy,
+                seed=seed,
+                housekeepers=args.housekeepers,
+                verbose=args.verbose,
+            )
             r = sim.run()
             last[strategy] = r
             totals[strategy][0] += r.metrics["onTime"]
@@ -107,16 +129,23 @@ def cmd_compare(args) -> int:
         return "-" if not dec else f"{on / dec * 100:.1f}%"
 
     print("\n같은 예약·같은 인력·같은 게스트 행동. 다른 것은 운영 방식뿐")
-    print("naive = 객실 번호순 + 얼리 체크인 무조건 승인 / order = 보드 작업 순번 + 무조건 승인 / board = 보드 작업 순번 + 미리보기 후 승인\n")
+    print(
+        "naive = 객실 번호순 + 얼리 체크인 무조건 승인 / "
+        "order = 보드 작업 순번 + 무조건 승인 / "
+        "board = 보드 작업 순번 + 미리보기 후 승인\n"
+    )
     if len(seeds) == 1:
         print("| 전략 | 정시 준비율 | SLA 위반 | 평균 경보 리드타임 | 위반 객실 |")
         print("|---|---|---|---|---|")
         for r in last.values():
             m = r.metrics
             lead = "-" if m["avgEarlyWarningLeadMinutes"] is None else f"{m['avgEarlyWarningLeadMinutes']:.0f}분"
-            print(f"| {r.strategy} | {pct(m['onTime'], m['decided'])} ({m['onTime']}/{m['decided']}) | {m['late']} | {lead} | {', '.join(r.late_rooms) or '-'} |")
+            print(
+                f"| {r.strategy} | {pct(m['onTime'], m['decided'])} ({m['onTime']}/{m['decided']}) "
+                f"| {m['late']} | {lead} | {', '.join(r.late_rooms) or '-'} |"
+            )
     else:
-        print("| seed | naive | order | board | board − naive (건) |")
+        print("| seed | naive | order | board | board - naive (건) |")
         print("|---|---|---|---|---|")
         better = worse = 0
         for seed, m in per_seed:

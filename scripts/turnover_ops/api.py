@@ -42,7 +42,7 @@ class TurnoverApi:
 
     def _request(self, method: str, path: str, body: Any | None = None, actor: str | None = None) -> Any:
         data = json.dumps(body, ensure_ascii=False, default=_json_default).encode() if body is not None else None
-        req = urllib.request.Request(
+        req = urllib.request.Request(  # noqa: S310 — 생성자에서 http(s)만 허용
             self.base_url.rstrip("/") + path,
             data=data,
             method=method,
@@ -55,7 +55,7 @@ class TurnoverApi:
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as res:
+            with urllib.request.urlopen(req, timeout=self.timeout) as res:  # noqa: S310 — 생성자에서 http(s)만 허용
                 raw = res.read()
                 return json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
@@ -95,27 +95,41 @@ class TurnoverApi:
     def import_reservations(self, rows: list[dict]) -> dict:
         total = {"created": 0, "updated": 0, "unchanged": 0, "rejected": []}
         for i in range(0, len(rows), self.IMPORT_BATCH):
-            r = self._request("POST", "/api/reservations/import", {"reservations": rows[i:i + self.IMPORT_BATCH]}, actor="pms-sync")
+            r = self._request(
+                "POST", "/api/reservations/import", {"reservations": rows[i : i + self.IMPORT_BATCH]}, actor="pms-sync"
+            )
             for k in ("created", "updated", "unchanged"):
                 total[k] += r[k]
             total["rejected"] += r["rejected"]
         return total
 
-    def schedule_impact(self, reservation_id: int, check_in_at: datetime | None = None, check_out_at: datetime | None = None) -> dict:
+    def schedule_impact(
+        self, reservation_id: int, check_in_at: datetime | None = None, check_out_at: datetime | None = None
+    ) -> dict:
         params = {}
         if check_in_at:
             params["checkInAt"] = _iso(check_in_at)
         if check_out_at:
             params["checkOutAt"] = _iso(check_out_at)
-        return self._request("GET", f"/api/reservations/{reservation_id}/schedule-impact?{urllib.parse.urlencode(params)}")
+        return self._request(
+            "GET", f"/api/reservations/{reservation_id}/schedule-impact?{urllib.parse.urlencode(params)}"
+        )
 
-    def reschedule(self, reservation_id: int, check_in_at: datetime | None = None, check_out_at: datetime | None = None, actor: str | None = None) -> dict:
+    def reschedule(
+        self,
+        reservation_id: int,
+        check_in_at: datetime | None = None,
+        check_out_at: datetime | None = None,
+        actor: str | None = None,
+    ) -> dict:
         body = {k: _iso(v) for k, v in (("checkInAt", check_in_at), ("checkOutAt", check_out_at)) if v}
         return self._request("PATCH", f"/api/reservations/{reservation_id}/schedule", body, actor=actor)
 
     # --- 턴오버 ---
     def transition(self, turnover_id: int, action: str, actor: str, note: str | None = None) -> dict:
-        return self._request("POST", f"/api/turnovers/{turnover_id}/transitions", {"action": action, "note": note}, actor=actor)
+        return self._request(
+            "POST", f"/api/turnovers/{turnover_id}/transitions", {"action": action, "note": note}, actor=actor
+        )
 
     def assign(self, turnover_id: int, assignee: str | None, actor: str) -> dict:
         return self._request("PUT", f"/api/turnovers/{turnover_id}/assignee", {"assignee": assignee}, actor=actor)
