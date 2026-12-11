@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from . import KST
+from .safety import md_cell
 
 CALIBRATION_THRESHOLD = 0.15  # 실측이 표준 대비 ±15% 를 넘으면 보정 제안
 MIN_SAMPLES = 3
@@ -42,7 +43,7 @@ def calibration_suggestions(metrics: dict, threshold: float = CALIBRATION_THRESH
 def render(property_name: str, day: date, metrics: dict, board: dict) -> str:
     late = [t for t in board["turnovers"] if t["risk"]["readyLate"] or t["risk"]["level"] == "BREACHED"]
     lines = [
-        f"# {property_name} 턴오버 SLA 리포트 · {day:%Y-%m-%d}",
+        f"# {md_cell(property_name)} 턴오버 SLA 리포트 · {day:%Y-%m-%d}",
         "",
         "## 요약",
         "",
@@ -61,14 +62,14 @@ def render(property_name: str, day: date, metrics: dict, board: dict) -> str:
         lines += ["| 객실 | 타입 | 마감 | 입실 가능 | 담당 |", "|---|---|---|---|---|"]
         for t in sorted(late, key=lambda t: t["room"]["number"]):
             lines.append(
-                f"| {t['room']['number']} | {t['room']['typeLabel']} | {_hhmm(t['risk']['deadline'])} | {_hhmm(t['readyAt'])} | {t['assignee'] or '-'} |"
+                f"| {md_cell(t['room']['number'])} | {md_cell(t['room']['typeLabel'])} | {_hhmm(t['risk']['deadline'])} | {_hhmm(t['readyAt'])} | {md_cell(t['assignee'] or '-')} |"
             )
     else:
         lines.append("없음 🎉")
 
     lines += ["", "## 청소 실측 vs 표준", "", "| 타입 | 표준 | 실측 평균 | 표본 |", "|---|---|---|---|"]
     for c in metrics["cleanTimeByType"]:
-        lines.append(f"| {c['label']} | {c['standardMinutes']}분 | {_min(c['actualAvgMinutes'])} | {c['samples']} |")
+        lines.append(f"| {md_cell(c['label'])} | {c['standardMinutes']}분 | {_min(c['actualAvgMinutes'])} | {c['samples']} |")
 
     suggestions = calibration_suggestions(metrics)
     lines += ["", "## 다음 액션 제안", ""]
