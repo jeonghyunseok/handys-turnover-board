@@ -1,6 +1,7 @@
 package com.handys.turnover.api
 
 import com.handys.turnover.common.NotFound
+import com.handys.turnover.common.stripControlChars
 import com.handys.turnover.property.domain.HousekeeperRepository
 import com.handys.turnover.property.domain.PropertyRepository
 import com.handys.turnover.property.domain.RoomRepository
@@ -41,7 +42,8 @@ const val ACTOR_HEADER = "X-Actor"
 
 /** HTTP 헤더는 latin-1 만 허용하므로 클라이언트는 한글 이름을 퍼센트 인코딩해서 보낸다. */
 fun decodeActor(raw: String): String =
-    runCatching { java.net.URLDecoder.decode(raw, Charsets.UTF_8) }.getOrDefault(raw).trim().take(50).ifBlank { "unknown" }
+    runCatching { java.net.URLDecoder.decode(raw.take(300), Charsets.UTF_8) }.getOrDefault(raw)
+        .stripControlChars().trim().take(50).ifBlank { "unknown" }
 
 data class PropertyView(val id: Long, val code: String, val name: String, val timezone: String, val roomCount: Int)
 data class HousekeeperView(val id: Long, val name: String)
@@ -127,34 +129,35 @@ class TurnoverController(
         @PathVariable id: Long,
         @Valid @RequestBody req: TransitionRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
-    ): TurnoverView = commands.transition(id, req.action!!, decodeActor(actor), req.note, req.expectedVersion)
+    ): TurnoverView = commands.transition(id, req.action!!, decodeActor(actor), req.note?.stripControlChars(keepNewlines = true), req.expectedVersion)
 
     @PutMapping("/{id}/assignee")
     fun assign(
         @PathVariable id: Long,
         @Valid @RequestBody req: AssignRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
-    ): TurnoverView = commands.assign(id, req.assignee, decodeActor(actor))
+    ): TurnoverView = commands.assign(id, req.assignee?.stripControlChars()?.trim(), decodeActor(actor))
 }
 
 data class ImportRequest(@field:Valid @field:Size(min = 1, max = 5000) val reservations: List<ImportRowRequest>)
 
 data class ImportRowRequest(
-    @field:NotBlank val externalId: String,
-    @field:NotBlank val propertyCode: String,
-    @field:NotBlank val roomNumber: String,
-    @field:NotBlank val channel: String,
-    @field:NotBlank val guestName: String,
+    // 길이 제한 = DB 컬럼 크기. 넘으면 DB 오류(500)로 일괄 적재 전체가 실패하므로 입구에서 400 으로 막는다
+    @field:NotBlank @field:Size(max = 64) val externalId: String,
+    @field:NotBlank @field:Size(max = 40) val propertyCode: String,
+    @field:NotBlank @field:Size(max = 20) val roomNumber: String,
+    @field:NotBlank @field:Size(max = 20) val channel: String,
+    @field:NotBlank @field:Size(max = 100) val guestName: String,
     @field:NotNull val checkInAt: Instant?,
     @field:NotNull val checkOutAt: Instant?,
-    val status: String? = null,
+    @field:Size(max = 20) val status: String? = null,
 ) {
     fun toRow() = ReservationImportRow(
         externalId = externalId.trim(),
         propertyCode = propertyCode.trim(),
         roomNumber = roomNumber.trim(),
         channel = channel.trim(),
-        guestName = guestName.trim(),
+        guestName = guestName.stripControlChars().trim(),
         checkInAt = checkInAt!!,
         checkOutAt = checkOutAt!!,
         status = status?.trim()?.ifBlank { null } ?: "CONFIRMED",

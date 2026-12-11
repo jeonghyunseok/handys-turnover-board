@@ -1,5 +1,7 @@
 package com.handys.turnover.turnover.application
 
+import com.handys.turnover.common.BadRequest
+import com.handys.turnover.property.domain.HousekeeperRepository
 import com.handys.turnover.common.NotFound
 import com.handys.turnover.property.domain.PropertyRepository
 import com.handys.turnover.reservation.domain.Reservation
@@ -22,6 +24,7 @@ class TurnoverCommandService(
     private val eventRepository: TurnoverEventRepository,
     private val reservationRepository: ReservationRepository,
     private val propertyRepository: PropertyRepository,
+    private val housekeeperRepository: HousekeeperRepository,
     private val planning: TurnoverPlanningService,
     private val clock: Clock,
 ) {
@@ -58,7 +61,12 @@ class TurnoverCommandService(
     fun assign(turnoverId: Long, assignee: String?, actor: String): TurnoverView {
         val turnover = load(turnoverId)
         val before = turnover.assignee
-        turnover.assignee = assignee?.takeIf { it.isNotBlank() }
+        val name = assignee?.takeIf { it.isNotBlank() }
+        // 그 지점 소속 하우스키퍼만 배정할 수 있다 (임의 문자열이 담당자로 저장되지 않게)
+        if (name != null && housekeeperRepository.findByPropertyIdOrderByName(turnover.propertyId).none { it.name == name }) {
+            throw BadRequest("이 지점의 하우스키퍼가 아닙니다: $name")
+        }
+        turnover.assignee = name
         if (before != turnover.assignee) {
             note(turnover.id, actor, "담당자 ${before ?: "미배정"} → ${turnover.assignee ?: "미배정"}")
         }

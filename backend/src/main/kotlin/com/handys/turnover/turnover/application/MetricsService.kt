@@ -1,5 +1,6 @@
 package com.handys.turnover.turnover.application
 
+import com.handys.turnover.common.requireRequest
 import com.handys.turnover.property.domain.RoomType
 import com.handys.turnover.turnover.domain.RiskLevel
 import com.handys.turnover.turnover.domain.SlaPolicy
@@ -57,8 +58,8 @@ class MetricsService(
     private val clock: Clock,
 ) {
     fun metrics(propertyId: Long, from: LocalDate, to: LocalDate): SlaMetrics {
-        require(!to.isBefore(from)) { "기간이 올바르지 않습니다." }
-        require(Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() <= 92) { "최대 92일까지 조회할 수 있습니다." }
+        requireRequest(!to.isBefore(from)) { "기간이 올바르지 않습니다." }
+        requireRequest(Duration.between(from.atStartOfDay(), to.atStartOfDay()).toDays() <= 92) { "최대 92일까지 조회할 수 있습니다." }
 
         val now = clock.instant()
         val turnovers = turnoverRepository.findByPropertyIdAndBusinessDateBetween(propertyId, from, to)
