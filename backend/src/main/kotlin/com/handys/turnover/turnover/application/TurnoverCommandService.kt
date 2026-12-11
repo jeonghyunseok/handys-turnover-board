@@ -22,7 +22,7 @@ class TurnoverCommandService(
     private val eventRepository: TurnoverEventRepository,
     private val reservationRepository: ReservationRepository,
     private val propertyRepository: PropertyRepository,
-    private val assembler: TurnoverAssembler,
+    private val planning: TurnoverPlanningService,
     private val clock: Clock,
 ) {
     /**
@@ -35,7 +35,7 @@ class TurnoverCommandService(
             throw org.springframework.orm.ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
         val now = clock.instant()
-        val deadline = if (action == TurnoverAction.PASS_INSPECTION) assembler.assembleOne(turnover, now).risk.deadline else null
+        val deadline = if (action == TurnoverAction.PASS_INSPECTION) planning.planFor(turnover, now).risk.deadline else null
 
         val result = turnover.apply(action, now, note, deadline)
         eventRepository.save(
@@ -51,7 +51,7 @@ class TurnoverCommandService(
             ),
         )
         turnoverRepository.saveAndFlush(turnover)
-        return assembler.assembleOne(turnover, now).toView()
+        return planning.planFor(turnover, now).toView()
     }
 
     @Transactional
@@ -63,7 +63,7 @@ class TurnoverCommandService(
             note(turnover.id, actor, "담당자 ${before ?: "미배정"} → ${turnover.assignee ?: "미배정"}")
         }
         turnoverRepository.saveAndFlush(turnover)
-        return assembler.assembleOne(turnover, clock.instant()).toView()
+        return planning.planFor(turnover, clock.instant()).toView()
     }
 
     /**

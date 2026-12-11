@@ -36,11 +36,10 @@ data class TurnoverBecameCritical(
 class RiskMonitor(
     private val turnoverRepository: TurnoverRepository,
     private val eventRepository: TurnoverEventRepository,
-    private val assembler: TurnoverAssembler,
+    private val planning: TurnoverPlanningService,
     private val publisher: ApplicationEventPublisher,
     private val clock: Clock,
 ) {
-    private val log = LoggerFactory.getLogger(javaClass)
     private val time = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Seoul"))
 
     @Scheduled(fixedDelayString = "\${turnover.monitor.interval:PT30S}")
@@ -56,8 +55,9 @@ class RiskMonitor(
         val active = turnoverRepository.findByBusinessDateBetweenAndStatusNot(today.minusDays(1), today.plusDays(1), TurnoverStatus.READY)
         var raised = 0
 
-        active.groupBy { it.propertyId }.forEach { (propertyId, turnovers) ->
-            assembler.assemble(propertyId, turnovers, now).forEach { ctx ->
+        // 인력 경합은 같은 지점·같은 영업일 안에서만 생기므로 그 단위로 계획한다
+        active.map { it.propertyId to it.businessDate }.distinct().forEach { (propertyId, date) ->
+            planning.planDay(propertyId, date, now).contexts.filter { it.risk.level != RiskLevel.READY }.forEach { ctx ->
                 val change = ctx.turnover.recordRisk(ctx.risk.level, now)
                 val message = when {
                     change.becameCritical -> "경보[${ctx.risk.level.label}] 예상 완료 ${time.format(ctx.risk.projectedReadyAt)}, 마감 ${ctx.risk.deadline?.let(time::format) ?: "-"}"

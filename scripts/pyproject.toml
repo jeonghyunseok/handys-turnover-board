@@ -1,0 +1,22 @@
+[project]
+name = "turnover-ops"
+version = "0.1.0"
+description = "턴오버 보드 운영 자동화: PMS 예약 적재, 하루 시뮬레이션, 일일 SLA 리포트"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+turnover-ops = "turnover_ops.__main__:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["turnover_ops*"]

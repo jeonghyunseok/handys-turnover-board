@@ -2,7 +2,6 @@ package com.handys.turnover.turnover.application
 
 import com.handys.turnover.common.NotFound
 import com.handys.turnover.property.domain.PropertyRepository
-import com.handys.turnover.turnover.domain.RiskCalculator
 import com.handys.turnover.turnover.domain.RiskLevel
 import com.handys.turnover.turnover.domain.TurnoverEventRepository
 import com.handys.turnover.turnover.domain.TurnoverRepository
@@ -21,6 +20,12 @@ data class BoardSummary(
     val attention: Int,
     val unassigned: Int,
     val checkoutOverdue: Int,
+    /** 계획에 쓴 하우스키퍼 수 */
+    val staff: Int,
+    /** 현재 인력으로 마감을 넘길 것으로 예상되는 방 */
+    val projectedLate: Int,
+    /** 예상 지각을 없애려면 필요한 추가 인력 (5명 넘게 필요하면 null) */
+    val extraStaffNeeded: Int?,
 )
 
 data class BoardView(
@@ -52,7 +57,7 @@ class TurnoverQueryService(
     private val propertyRepository: PropertyRepository,
     private val turnoverRepository: TurnoverRepository,
     private val eventRepository: TurnoverEventRepository,
-    private val assembler: TurnoverAssembler,
+    private val planning: TurnoverPlanningService,
     private val clock: Clock,
 ) {
     fun today(propertyId: Long): LocalDate {
@@ -65,9 +70,8 @@ class TurnoverQueryService(
         val now = clock.instant()
         val day = date ?: LocalDate.ofInstant(now, property.zoneId)
 
-        val contexts = assembler
-            .assemble(propertyId, turnoverRepository.findByPropertyIdAndBusinessDate(propertyId, day), now)
-            .sortedWith(compareBy(RiskCalculator.BOARD_ORDER) { it.risk })
+        val planned = planning.planDay(propertyId, day, now)
+        val contexts = planned.byRisk()
         val views = contexts.map { it.toView() }
 
         val summary = BoardSummary(
@@ -78,6 +82,9 @@ class TurnoverQueryService(
             attention = contexts.count { it.risk.level.needsAttention },
             unassigned = contexts.count { it.turnover.assignee == null && it.risk.level != RiskLevel.READY },
             checkoutOverdue = contexts.count { it.risk.checkoutOverdue },
+            staff = planned.plan.staff,
+            projectedLate = planned.plan.projectedLate,
+            extraStaffNeeded = planned.plan.extraStaffNeeded,
         )
         return BoardView(
             propertyId = property.id,
@@ -90,13 +97,20 @@ class TurnoverQueryService(
         )
     }
 
-    /** 하우스키퍼 모바일 뷰: 내 담당 + 미배정, 급한 순. 완료된 방은 맨 아래. */
-    fun tasksFor(propertyId: Long, assignee: String, date: LocalDate?): List<TurnoverView> =
-        board(propertyId, date).turnovers.filter { it.assignee == assignee || it.assignee == null }
+    /** 하우스키퍼 모바일 뷰: 내 담당 + 미배정을 작업 순번대로. 진행 중인 내 방이 맨 위, 완료는 맨 아래. */
+    fun tasksFor(propertyId: Long, assignee: String, date: LocalDate?): List<TurnoverView> {
+        val property = propertyRepository.findById(propertyId).orElseThrow { NotFound("지점 $propertyId 없음") }
+        val now = clock.instant()
+        val day = date ?: LocalDate.ofInstant(now, property.zoneId)
+        return planning.planDay(propertyId, day, now).byPriority()
+            .filter { it.turnover.assignee == assignee || it.turnover.assignee == null }
+            .sortedBy { if (it.turnover.assignee == assignee && it.plan.priority == null && it.risk.level != RiskLevel.READY) 0 else 1 }
+            .map { it.toView() }
+    }
 
     fun detail(turnoverId: Long): TurnoverView {
         val t = turnoverRepository.findById(turnoverId).orElseThrow { NotFound("턴오버 $turnoverId 없음") }
-        return assembler.assembleOne(t, clock.instant()).toView()
+        return planning.planFor(t, clock.instant()).toView()
     }
 
     fun events(turnoverId: Long): List<EventView> =

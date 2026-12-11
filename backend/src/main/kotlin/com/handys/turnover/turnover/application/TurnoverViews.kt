@@ -81,10 +81,16 @@ data class TurnoverView(
     val blockedReason: String?,
     val inspectionRejectCount: Int,
     val availableActions: List<ActionView>,
+    /** 현장 작업 순번 (청소 시작 전인 방만) */
+    val priority: Int?,
+    /** 퇴실했지만 인력이 없어 기다리는 예상 시간 */
+    val queueDelayMinutes: Long,
+    /** 더 많은 방을 구하려고 뒤로 미룬 방 → 인력 추가·객실 변경 판단 필요 */
+    val deferred: Boolean,
     val version: Long,
 ) {
     companion object {
-        fun of(t: Turnover, room: Room, outbound: Reservation, inbound: Reservation?, risk: RiskAssessment) = TurnoverView(
+        fun of(t: Turnover, room: Room, outbound: Reservation, inbound: Reservation?, risk: RiskAssessment, plan: PlanMeta) = TurnoverView(
             id = t.id,
             businessDate = t.businessDate,
             room = RoomView.of(room),
@@ -101,6 +107,9 @@ data class TurnoverView(
             blockedReason = t.blockedReason,
             inspectionRejectCount = t.inspectionRejectCount,
             availableActions = TurnoverAction.availableFor(t.status).map { ActionView(it.name, it.label) },
+            priority = plan.priority,
+            queueDelayMinutes = plan.queueDelay.toMinutes(),
+            deferred = plan.deferred,
             version = t.version,
         )
     }

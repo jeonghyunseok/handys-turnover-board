@@ -39,6 +39,10 @@ import java.time.LocalDate
 /** 인증은 과제 범위 밖. 행위자는 헤더로 받아 이력에 남긴다. */
 const val ACTOR_HEADER = "X-Actor"
 
+/** HTTP 헤더는 latin-1 만 허용하므로 클라이언트는 한글 이름을 퍼센트 인코딩해서 보낸다. */
+fun decodeActor(raw: String): String =
+    runCatching { java.net.URLDecoder.decode(raw, Charsets.UTF_8) }.getOrDefault(raw).trim().take(50).ifBlank { "unknown" }
+
 data class PropertyView(val id: Long, val code: String, val name: String, val timezone: String, val roomCount: Int)
 data class HousekeeperView(val id: Long, val name: String)
 
@@ -123,14 +127,14 @@ class TurnoverController(
         @PathVariable id: Long,
         @Valid @RequestBody req: TransitionRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
-    ): TurnoverView = commands.transition(id, req.action!!, actor, req.note, req.expectedVersion)
+    ): TurnoverView = commands.transition(id, req.action!!, decodeActor(actor), req.note, req.expectedVersion)
 
     @PutMapping("/{id}/assignee")
     fun assign(
         @PathVariable id: Long,
         @Valid @RequestBody req: AssignRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
-    ): TurnoverView = commands.assign(id, req.assignee, actor)
+    ): TurnoverView = commands.assign(id, req.assignee, decodeActor(actor))
 }
 
 data class ImportRequest(@field:Valid @field:Size(min = 1, max = 5000) val reservations: List<ImportRowRequest>)
@@ -170,7 +174,7 @@ class ReservationController(
     fun import(
         @Valid @RequestBody req: ImportRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "pms-sync") actor: String,
-    ): ImportResult = reservations.import(req.reservations.map { it.toRow() }, actor)
+    ): ImportResult = reservations.import(req.reservations.map { it.toRow() }, decodeActor(actor))
 
     @GetMapping("/{id}")
     fun get(@PathVariable id: Long): StayView =
@@ -189,11 +193,11 @@ class ReservationController(
         @PathVariable id: Long,
         @RequestBody req: ScheduleRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
-    ): StayView = StayView.of(reservations.reschedule(id, req.checkInAt, req.checkOutAt, actor))
+    ): StayView = StayView.of(reservations.reschedule(id, req.checkInAt, req.checkOutAt, decodeActor(actor)))
 
     @PostMapping("/{id}/cancel")
     fun cancel(
         @PathVariable id: Long,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
-    ): StayView = StayView.of(reservations.cancel(id, actor))
+    ): StayView = StayView.of(reservations.cancel(id, decodeActor(actor)))
 }
