@@ -1,5 +1,7 @@
 package com.handys.turnover.reservation.application
 
+import java.time.Duration
+import com.handys.turnover.common.requireRequest
 import com.handys.turnover.turnover.domain.isProjectedLate
 import com.handys.turnover.common.DomainRuleViolation
 import com.handys.turnover.common.NotFound
@@ -76,6 +78,9 @@ data class TurnoverImpact(
     val otherRoomsNewlyLate: List<String>,
 )
 
+/** 플라트 라이프(1~3개월)까지 고려한 상한. 비정상 데이터(연도 오타 등)로 하루 계획이 망가지지 않게 막는다. */
+val MAX_STAY: Duration = Duration.ofDays(366)
+
 @Service
 class ReservationService(
     private val reservationRepository: ReservationRepository,
@@ -112,6 +117,9 @@ class ReservationService(
             }
             if (!row.checkInAt.isBefore(row.checkOutAt)) {
                 rejected += RejectedRow(row.externalId, "체크인이 체크아웃보다 늦거나 같음"); continue
+            }
+            if (Duration.between(row.checkInAt, row.checkOutAt) > MAX_STAY) {
+                rejected += RejectedRow(row.externalId, "숙박 기간이 ${MAX_STAY.toDays()}일을 넘음"); continue
             }
             val channel = runCatching { SalesChannel.valueOf(row.channel.uppercase()) }.getOrDefault(SalesChannel.OTHER)
             val status = ReservationStatus.entries.firstOrNull { it.name == row.status.uppercase() }
@@ -169,7 +177,8 @@ class ReservationService(
         val reservation = load(reservationId)
         val newIn = checkInAt ?: reservation.checkInAt
         val newOut = checkOutAt ?: reservation.checkOutAt
-        require(newIn.isBefore(newOut)) { "체크인은 체크아웃보다 빨라야 합니다." }
+        requireRequest(newIn.isBefore(newOut)) { "체크인은 체크아웃보다 빨라야 합니다." }
+        requireRequest(Duration.between(newIn, newOut) <= MAX_STAY) { "숙박 기간은 최대 ${MAX_STAY.toDays()}일입니다." }
         findConflict(reservation.roomId, newIn, newOut, excludeId = reservation.id)?.let {
             throw DomainRuleViolation("같은 객실의 다른 예약(${it.externalId})과 겹칩니다.")
         }
