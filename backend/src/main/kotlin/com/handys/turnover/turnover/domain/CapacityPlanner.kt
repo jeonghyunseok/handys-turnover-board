@@ -20,6 +20,8 @@ data class Plan(
     val queueDelay: Duration,
     /** 더 많은 방을 제시간에 끝내기 위해 뒤로 미룬 방 → 인력 추가·객실 변경 등 사람의 판단 필요 */
     val deferred: Boolean,
+    /** 지금 당장 단독으로 시작해도 늦는 방 (이슈·이미 마감 경과 포함) → 인력으로는 못 구한다. 객실 변경·게스트 안내 대상 */
+    val unsalvageable: Boolean = false,
 )
 
 data class DayPlan(
@@ -27,6 +29,8 @@ data class DayPlan(
     val staff: Int,
     /** 현재 인력으로 마감을 넘길 것으로 예상되는 방 수 */
     val projectedLate: Int,
+    /** 그중 인력을 늘려도 못 구하는 방 수 */
+    val unsalvageable: Int,
     /** 예상 지각을 0으로 만들기 위해 필요한 추가 인력 (최대 [MAX_EXTRA_STAFF] 까지 탐색, 그래도 안 되면 null) */
     val extraStaffNeeded: Int?,
 ) {
@@ -53,12 +57,12 @@ class CapacityPlanner(private val policy: SlaPolicy, private val calculator: Ris
     fun plan(items: List<PlanItem>, staff: Int, now: Instant): DayPlan {
         val base = planWith(items, staff, now)
         val late = base.values.count { it.assessment.level.isProjectedLate }
-        // 인력으로 해결 가능한 지각 = 아직 시작 전이고 마감 전인데 대기열 때문에 늦는 방 (이슈·이미 위반은 인력으로 못 푼다)
-        fun fixableLate(plans: Map<Long, Plan>) = plans.values.count { it.priority != null && it.assessment.level == RiskLevel.CRITICAL }
+        // 인력으로 해결 가능한 지각 = 단독으로는 제시간에 끝낼 수 있는데 대기열 때문에 늦는 방
+        fun fixableLate(plans: Map<Long, Plan>) = plans.values.count { it.assessment.level.isProjectedLate && !it.unsalvageable }
         val extra = if (fixableLate(base) == 0) 0 else (1..DayPlan.MAX_EXTRA_STAFF).firstOrNull { add ->
             fixableLate(planWith(items, staff + add, now)) == 0
         }
-        return DayPlan(base, staff, late, extra)
+        return DayPlan(base, staff, late, base.values.count { it.unsalvageable }, extra)
     }
 
     private fun planWith(items: List<PlanItem>, staff: Int, now: Instant): Map<Long, Plan> {
@@ -72,11 +76,11 @@ class CapacityPlanner(private val policy: SlaPolicy, private val calculator: Ris
             val a = standalone.getValue(item.id)
             when (item.input.status) {
                 TurnoverStatus.READY, TurnoverStatus.INSPECTING, TurnoverStatus.BLOCKED ->
-                    result[item.id] = Plan(a, priority = null, queueDelay = Duration.ZERO, deferred = false)
+                    result[item.id] = Plan(a, priority = null, queueDelay = Duration.ZERO, deferred = false, unsalvageable = a.level.isProjectedLate)
                 TurnoverStatus.CLEANING -> {
                     // 청소 중인 방은 담당자 1명을 (남은 청소 시간 동안) 점유
                     slots += a.projectedReadyAt.minus(policy.inspection)
-                    result[item.id] = Plan(a, priority = null, queueDelay = Duration.ZERO, deferred = false)
+                    result[item.id] = Plan(a, priority = null, queueDelay = Duration.ZERO, deferred = false, unsalvageable = a.level.isProjectedLate)
                 }
                 TurnoverStatus.WAITING_CHECKOUT, TurnoverStatus.DIRTY -> queue += item
             }
@@ -118,6 +122,7 @@ class CapacityPlanner(private val policy: SlaPolicy, private val calculator: Ris
                 priority = index + 1,
                 queueDelay = Duration.between(a.workableFrom, s.startAt).coerceAtLeast(Duration.ZERO),
                 deferred = item.id in deferredIds,
+                unsalvageable = a.level.isProjectedLate,
             )
         }
         return result

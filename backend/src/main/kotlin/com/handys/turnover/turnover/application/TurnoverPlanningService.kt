@@ -50,7 +50,7 @@ class TurnoverPlanningService(
         val dayPlan = planner.plan(contexts.map { PlanItem(it.turnover.id, it.room.number, it.riskInput) }, staff, now)
         val planned = contexts.map { ctx ->
             val p = dayPlan.plans.getValue(ctx.turnover.id)
-            ctx.copy(risk = p.assessment, plan = PlanMeta(p.priority, p.queueDelay, p.deferred))
+            ctx.copy(risk = p.assessment, plan = PlanMeta(p.priority, p.queueDelay, p.deferred, p.unsalvageable))
         }
         return PlannedDay(planned, dayPlan)
     }

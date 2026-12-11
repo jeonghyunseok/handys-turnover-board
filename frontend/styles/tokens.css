@@ -1,0 +1,63 @@
+/*
+ * 핸디즈(플라트) 디자인 토큰
+ * 출처: handys.co.kr 공식 사이트 CSS 변수에서 추출 (docs/00-service-analysis.md §7)
+ * 운영 도구 특성상 필요한 상태 색(위험 등급)만 브랜드 톤에 맞춰 추가했다. 추가분은 [ext] 표시.
+ */
+:root {
+  /* brand */
+  --color-brand-brown: #533b2d;      /* --color-primary-700 */
+  --color-primary-500: #836550;      /* --color-action-primary */
+  --color-primary-hover: #6a4f3e;    /* --color-action-primary-hover */
+  --color-brand-subtle: #f8f4f1;
+  --color-sand-100: #f4efe8;
+  --color-sand-200: #f0ebe2;
+  --color-accent: #ef6f38;
+  --color-accent-hover: #d4592b;
+  --color-accent-light: #fff3ed;
+
+  /* neutral */
+  --color-ink: #111111;
+  --color-text-primary: #1a1a1a;
+  --color-text-secondary: #606773;
+  --color-text-muted: #8c939e;
+  --color-border: #e5e7eb;
+  --color-bg-muted: #efefee;
+  --color-neutral-50: #f7f7f6;
+  --color-white: #ffffff;
+  --color-theme: #0f172a;
+
+  /* status (위험 등급) */
+  --risk-breached: #fb2c36;           /* --color-red-500 */
+  --risk-breached-bg: #fff1f1;        /* [ext] */
+  --risk-critical: var(--color-accent);
+  --risk-critical-bg: var(--color-accent-light);
+  --risk-at-risk: #b7791f;            /* [ext] 브라운 톤과 어울리는 앰버 */
+  --risk-at-risk-bg: #fdf6e3;         /* [ext] */
+  --risk-on-track: #00a347;           /* --color-green-500 을 텍스트 대비용으로 한 단계 진하게 [ext] */
+  --risk-on-track-bg: #f0fdf4;        /* --color-green-50 */
+  --risk-ready: var(--color-primary-500);
+  --risk-ready-bg: var(--color-brand-subtle);
+  --risk-none: var(--color-text-muted);
+  --risk-none-bg: var(--color-neutral-50);
+
+  /* type */
+  --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue",
+    "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+
+  /* radius */
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+
+  --shadow-card: 0 1px 2px rgba(17, 17, 17, 0.04), 0 1px 3px rgba(17, 17, 17, 0.06);
+  --shadow-drawer: -8px 0 32px rgba(17, 17, 17, 0.12);
+}

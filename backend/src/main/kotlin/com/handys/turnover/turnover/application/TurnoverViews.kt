@@ -87,6 +87,8 @@ data class TurnoverView(
     val queueDelayMinutes: Long,
     /** 더 많은 방을 구하려고 뒤로 미룬 방 → 인력 추가·객실 변경 판단 필요 */
     val deferred: Boolean,
+    /** 지금 시작해도 늦는 방 → 객실 변경·게스트 안내 대상 */
+    val unsalvageable: Boolean,
     val version: Long,
 ) {
     companion object {
@@ -110,6 +112,7 @@ data class TurnoverView(
             priority = plan.priority,
             queueDelayMinutes = plan.queueDelay.toMinutes(),
             deferred = plan.deferred,
+            unsalvageable = plan.unsalvageable,
             version = t.version,
         )
     }
