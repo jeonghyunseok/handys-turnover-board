@@ -1,5 +1,6 @@
 package com.handys.turnover
 
+import com.handys.turnover.turnover.domain.CapacityPlanner
 import com.handys.turnover.turnover.domain.RiskCalculator
 import com.handys.turnover.turnover.domain.SlaPolicy
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -14,6 +15,9 @@ import org.springframework.scheduling.annotation.EnableScheduling
 class TurnoverApplication {
     @Bean
     fun riskCalculator(policy: SlaPolicy) = RiskCalculator(policy)
+
+    @Bean
+    fun capacityPlanner(policy: SlaPolicy, calculator: RiskCalculator) = CapacityPlanner(policy, calculator)
 }
 
 fun main(args: Array<String>) {

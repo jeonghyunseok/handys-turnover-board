@@ -10,7 +10,9 @@ import com.handys.turnover.reservation.domain.ReservationStatus
 import com.handys.turnover.reservation.domain.SalesChannel
 import com.handys.turnover.turnover.application.RiskView
 import com.handys.turnover.turnover.application.TurnoverAssembler
+import com.handys.turnover.turnover.application.ScheduleOverride
 import com.handys.turnover.turnover.application.TurnoverCommandService
+import com.handys.turnover.turnover.application.TurnoverPlanningService
 import com.handys.turnover.turnover.domain.TurnoverRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -63,6 +65,7 @@ class ReservationService(
     private val turnoverRepository: TurnoverRepository,
     private val turnoverCommands: TurnoverCommandService,
     private val assembler: TurnoverAssembler,
+    private val planning: TurnoverPlanningService,
     private val clock: Clock,
 ) {
     /**
@@ -195,32 +198,23 @@ class ReservationService(
             else -> findConflict(reservation.roomId, newIn, newOut, reservation.id)?.let { "다른 예약(${it.externalId})과 겹칩니다." }
         }
 
-        // 얼리 체크인: 이 예약을 inbound 로 받는 턴오버의 deadline 이 당겨진다
+        // 얼리 체크인: 이 예약을 inbound 로 받는 턴오버의 deadline 이 당겨진다.
+        // 같은 날 다른 방과 인력을 나눠 쓰므로 하루 계획 전체를 다시 계산해서 비교한다.
         val inboundImpact = turnoverWhereInbound(reservation)?.let { id ->
-            val t = turnoverRepository.findById(id).orElseThrow()
-            val ctx = assembler.assembleOne(t, now)
-            val after = assembler.build(t, ctx.room, ctx.outbound, ctx.inbound, now, inboundCheckInOverride = newIn)
-            TurnoverImpact(t.id, ctx.room.number, RiskView.of(ctx.risk), RiskView.of(after.risk))
+            impactOf(turnoverRepository.findById(id).orElseThrow(), now, ScheduleOverride(inboundCheckInAt = newIn))
         }
-
         // 레이트 체크아웃: 이 예약이 나가는 턴오버의 작업 시작이 밀린다
         val outboundImpact = turnoverRepository.findByOutboundReservationId(reservation.id)?.let { t ->
-            val ctx = assembler.assembleOne(t, now)
-            val shifted = Reservation(
-                externalId = reservation.externalId,
-                propertyId = reservation.propertyId,
-                roomId = reservation.roomId,
-                channel = reservation.channel,
-                guestName = reservation.guestName,
-                checkInAt = newIn,
-                checkOutAt = newOut,
-                id = reservation.id,
-            )
-            val after = assembler.build(t, ctx.room, shifted, ctx.inbound, now)
-            TurnoverImpact(t.id, ctx.room.number, RiskView.of(ctx.risk), RiskView.of(after.risk))
+            impactOf(t, now, ScheduleOverride(outboundCheckOutAt = newOut))
         }
 
         return ScheduleImpact(reservation.id, inboundImpact, outboundImpact, conflict)
+    }
+
+    private fun impactOf(t: com.handys.turnover.turnover.domain.Turnover, now: Instant, override: ScheduleOverride): TurnoverImpact {
+        val before = planning.planFor(t, now)
+        val after = planning.planFor(t, now, mapOf(t.id to override))
+        return TurnoverImpact(t.id, before.room.number, RiskView.of(before.risk), RiskView.of(after.risk))
     }
 
     private fun findConflict(roomId: Long, checkIn: Instant, checkOut: Instant, excludeId: Long?): Reservation? =

@@ -7,21 +7,37 @@ import com.handys.turnover.reservation.domain.Reservation
 import com.handys.turnover.reservation.domain.ReservationRepository
 import com.handys.turnover.turnover.domain.RiskAssessment
 import com.handys.turnover.turnover.domain.RiskCalculator
+import com.handys.turnover.turnover.domain.RiskInput
 import com.handys.turnover.turnover.domain.Turnover
 import org.springframework.stereotype.Component
 import java.time.Duration
 import java.time.Instant
 
-/** 턴오버 + 객실 + outbound/inbound 예약 + 위험도를 묶은 계산 단위 */
+/** 계획 메타: 인력 경합 반영 결과 */
+data class PlanMeta(val priority: Int?, val queueDelay: Duration, val deferred: Boolean) {
+    companion object {
+        val NONE = PlanMeta(null, Duration.ZERO, false)
+    }
+}
+
+/**
+ * 턴오버 + 객실 + outbound/inbound 예약 + 위험도를 묶은 계산 단위.
+ * [riskInput] 은 위험도 계산에 실제 쓰인 입력(미리보기 override 반영)이다.
+ */
 data class TurnoverContext(
     val turnover: Turnover,
     val room: Room,
     val outbound: Reservation,
     val inbound: Reservation?,
+    val riskInput: RiskInput,
     val risk: RiskAssessment,
+    val plan: PlanMeta = PlanMeta.NONE,
 ) {
-    fun toView() = TurnoverView.of(turnover, room, outbound, inbound, risk)
+    fun toView() = TurnoverView.of(turnover, room, outbound, inbound, risk, plan)
 }
+
+/** 미리보기용 가정: 특정 턴오버의 inbound 체크인 / outbound 체크아웃 시각을 바꿔서 계산 */
+data class ScheduleOverride(val inboundCheckInAt: Instant? = null, val outboundCheckOutAt: Instant? = null)
 
 /**
  * 턴오버 목록을 한 번에 조립한다. 객실·예약을 묶음 조회해 N+1 을 피한다.
@@ -35,7 +51,12 @@ class TurnoverAssembler(
     private val reservationRepository: ReservationRepository,
     private val riskCalculator: RiskCalculator,
 ) {
-    fun assemble(propertyId: Long, turnovers: List<Turnover>, now: Instant): List<TurnoverContext> {
+    fun assemble(
+        propertyId: Long,
+        turnovers: List<Turnover>,
+        now: Instant,
+        overrides: Map<Long, ScheduleOverride> = emptyMap(),
+    ): List<TurnoverContext> {
         if (turnovers.isEmpty()) return emptyList()
 
         val rooms = roomRepository.findByPropertyId(propertyId).associateBy { it.id }
@@ -51,20 +72,14 @@ class TurnoverAssembler(
             val room = rooms[t.roomId] ?: throw NotFound("객실 ${t.roomId} 없음")
             val outbound = outbounds[t.outboundReservationId] ?: throw NotFound("예약 ${t.outboundReservationId} 없음")
             val inbound = findInbound(outbound, candidatesByRoom[t.roomId].orEmpty())
-            build(t, room, outbound, inbound, now)
+            val o = overrides[t.id]
+            val input = t.toRiskInput(
+                room.roomType,
+                o?.outboundCheckOutAt ?: outbound.checkOutAt,
+                o?.inboundCheckInAt ?: inbound?.checkInAt,
+            )
+            TurnoverContext(t, room, outbound, inbound, input, riskCalculator.assess(input, now))
         }
-    }
-
-    fun assembleOne(turnover: Turnover, now: Instant): TurnoverContext =
-        assemble(turnover.propertyId, listOf(turnover), now).single()
-
-    /** 가정(what-if) 계산: inbound 체크인 시각을 바꿨을 때의 위험도 */
-    fun build(t: Turnover, room: Room, outbound: Reservation, inbound: Reservation?, now: Instant, inboundCheckInOverride: Instant? = null): TurnoverContext {
-        val risk = riskCalculator.assess(
-            t.toRiskInput(room.roomType, outbound.checkOutAt, inboundCheckInOverride ?: inbound?.checkInAt),
-            now,
-        )
-        return TurnoverContext(t, room, outbound, inbound, risk)
     }
 
     fun findInboundFor(outbound: Reservation): Reservation? =
