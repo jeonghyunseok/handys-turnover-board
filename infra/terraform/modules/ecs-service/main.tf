@@ -33,7 +33,6 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
-  count             = var.certificate_arn == null ? 0 : 1
   security_group_id = aws_security_group.alb.id
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "tcp"
@@ -62,10 +61,21 @@ resource "aws_vpc_security_group_ingress_rule" "task_from_alb" {
   to_port                      = var.container_port
 }
 
-resource "aws_vpc_security_group_egress_rule" "task_all" {
+# 태스크가 나갈 수 있는 곳을 최소화: HTTPS(ECR·Secrets Manager·CloudWatch) 와 DB(5432, VPC 내부) 만
+resource "aws_vpc_security_group_egress_rule" "task_https" {
   security_group_id = aws_security_group.task.id
   cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "-1"
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+
+resource "aws_vpc_security_group_egress_rule" "task_db" {
+  security_group_id = aws_security_group.task.id
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "tcp"
+  from_port         = 5432
+  to_port           = 5432
 }
 
 # ---------- ALB ----------
@@ -74,6 +84,9 @@ resource "aws_lb" "this" {
   load_balancer_type = "application"
   subnets            = var.public_subnet_ids
   security_groups    = [aws_security_group.alb.id]
+  # 비정상 헤더(요청 밀반입·헤더 주입 시도)는 ALB 에서 버린다
+  drop_invalid_header_fields = true
+  enable_deletion_protection = true
 }
 
 resource "aws_lb_target_group" "this" {
@@ -91,34 +104,22 @@ resource "aws_lb_target_group" "this" {
   deregistration_delay = 30
 }
 
+# HTTP 는 항상 HTTPS 로 리다이렉트. 서비스 토큰이 평문으로 인터넷을 지나가지 않게 한다
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
   protocol          = "HTTP"
-
-  dynamic "default_action" {
-    for_each = var.certificate_arn == null ? [1] : []
-    content {
-      type             = "forward"
-      target_group_arn = aws_lb_target_group.this.arn
-    }
-  }
-
-  dynamic "default_action" {
-    for_each = var.certificate_arn == null ? [] : [1]
-    content {
-      type = "redirect"
-      redirect {
-        port        = "443"
-        protocol    = "HTTPS"
-        status_code = "HTTP_301"
-      }
+  default_action {
+    type = "redirect"
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
     }
   }
 }
 
 resource "aws_lb_listener" "https" {
-  count             = var.certificate_arn == null ? 0 : 1
   load_balancer_arn = aws_lb.this.arn
   port              = 443
   protocol          = "HTTPS"
@@ -155,7 +156,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "read_db_secret" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [var.db_secret_arn]
+    resources = [var.db_secret_arn, var.api_token_secret_arn]
   }
 }
 
@@ -184,6 +185,11 @@ resource "aws_ecs_task_definition" "this" {
     cpu_architecture        = "X86_64"
   }
 
+  # 루트 파일시스템은 읽기 전용, 쓰기는 /tmp(태스크 수명 동안만 존재)만
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
     name         = local.container
     image        = var.image
@@ -193,11 +199,19 @@ resource "aws_ecs_task_definition" "this" {
       { name = "DB_URL", value = var.db_jdbc_url },
       { name = "DB_USERNAME", value = var.db_username },
       { name = "CLOCK_MODE", value = "system" },
+      # 토큰 미설정·데모 시계·기본 DB 비밀번호면 애플리케이션이 기동을 거부한다
+      { name = "SECURITY_REQUIRED", value = "true" },
       { name = "CORS_ALLOWED_ORIGINS", value = join(",", var.cors_allowed_origins) },
     ]
     secrets = [
       { name = "DB_PASSWORD", valueFrom = "${var.db_secret_arn}:password::" },
+      { name = "API_TOKEN", valueFrom = var.api_token_secret_arn },
     ]
+    readonlyRootFilesystem = true
+    mountPoints            = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
+    linuxParameters = {
+      capabilities = { drop = ["ALL"] }
+    }
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -237,4 +251,83 @@ resource "aws_ecs_service" "this" {
   }
 
   depends_on = [aws_lb_listener.http]
+}
+
+# ---------- WAF: 흔한 공격 패턴 + IP 당 요청 수 제한 ----------
+resource "aws_wafv2_web_acl" "this" {
+  name  = var.name
+  scope = "REGIONAL"
+
+  default_action {
+    allow {}
+  }
+
+  rule {
+    name     = "aws-common"
+    priority = 1
+    override_action {
+      none {}
+    }
+    statement {
+      managed_rule_group_statement {
+        vendor_name = "AWS"
+        name        = "AWSManagedRulesCommonRuleSet"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-common"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
+    name     = "aws-bad-inputs"
+    priority = 2
+    override_action {
+      none {}
+    }
+    statement {
+      managed_rule_group_statement {
+        vendor_name = "AWS"
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-bad-inputs"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  # 5분에 IP 당 2,000 요청 초과 시 차단 (토큰 무차별 대입·과도한 폴링 방어)
+  rule {
+    name     = "rate-limit"
+    priority = 3
+    action {
+      block {}
+    }
+    statement {
+      rate_based_statement {
+        limit              = var.rate_limit_per_5min
+        aggregate_key_type = "IP"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-rate"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = var.name
+    sampled_requests_enabled   = true
+  }
+}
+
+resource "aws_wafv2_web_acl_association" "alb" {
+  resource_arn = aws_lb.this.arn
+  web_acl_arn  = aws_wafv2_web_acl.this.arn
 }

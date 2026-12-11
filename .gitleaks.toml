@@ -1,0 +1,7 @@
+# 로컬·CI 전용 기본값(테스트 DB 비밀번호, 테스트 토큰)은 비밀이 아니므로 제외
+[extend]
+useDefault = true
+
+[allowlist]
+description = "local/test-only placeholders"
+regexes = ['''test-token-0123456789''', '''local-dev-token''', '''local-e2e-token''']

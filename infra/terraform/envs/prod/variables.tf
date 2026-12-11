@@ -15,8 +15,8 @@ variable "cors_allowed_origins" {
 }
 
 variable "certificate_arn" {
-  type    = string
-  default = null
+  description = "ALB HTTPS 인증서 (ACM). 필수"
+  type        = string
 }
 
 variable "db_multi_az" {

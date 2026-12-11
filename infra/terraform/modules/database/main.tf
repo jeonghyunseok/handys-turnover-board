@@ -17,6 +17,16 @@ resource "aws_vpc_security_group_ingress_rule" "from_app" {
   to_port                      = 5432
 }
 
+# 평문 접속 거부 (TLS 강제)
+resource "aws_db_parameter_group" "this" {
+  name   = var.name
+  family = "postgres16"
+  parameter {
+    name  = "rds.force_ssl"
+    value = "1"
+  }
+}
+
 resource "aws_db_instance" "this" {
   identifier                   = var.name
   engine                       = "postgres"
@@ -29,6 +39,9 @@ resource "aws_db_instance" "this" {
   username                     = var.username
   manage_master_user_password  = true
   db_subnet_group_name         = aws_db_subnet_group.this.name
+  parameter_group_name         = aws_db_parameter_group.this.name
+  ca_cert_identifier           = "rds-ca-rsa2048-g1"
+  publicly_accessible          = false
   vpc_security_group_ids       = [aws_security_group.db.id]
   multi_az                     = var.multi_az
   backup_retention_period      = 7
