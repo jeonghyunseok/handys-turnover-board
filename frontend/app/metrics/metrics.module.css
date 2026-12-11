@@ -1,0 +1,99 @@
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1000px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.kpi {
+  padding: 16px;
+}
+
+.strong {
+  background: var(--color-brand-brown);
+  border-color: var(--color-brand-brown);
+  color: var(--color-white);
+}
+
+.strong .kpiLabel,
+.strong .kpiSub {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.kpiLabel {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.kpiValue {
+  font-size: var(--text-3xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  margin: 2px 0;
+}
+
+.kpiSub {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  height: 220px;
+  padding: 16px 18px 8px;
+  overflow-x: auto;
+}
+
+.barCol {
+  flex: 1;
+  min-width: 28px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.barValue {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  height: 16px;
+}
+
+.barTrack {
+  flex: 1;
+  width: 100%;
+  max-width: 40px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--color-neutral-50);
+  border-radius: 4px 4px 0 0;
+}
+
+.bar {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  min-height: 2px;
+}
+
+.barLabel {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  padding: 0 18px 14px;
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}

@@ -24,6 +24,8 @@ data class BoardSummary(
     val staff: Int,
     /** 현재 인력으로 마감을 넘길 것으로 예상되는 방 */
     val projectedLate: Int,
+    /** 그중 인력을 늘려도 못 구하는 방 (객실 변경·게스트 안내 대상) */
+    val unsalvageable: Int,
     /** 예상 지각을 없애려면 필요한 추가 인력 (5명 넘게 필요하면 null) */
     val extraStaffNeeded: Int?,
 )
@@ -84,6 +86,7 @@ class TurnoverQueryService(
             checkoutOverdue = contexts.count { it.risk.checkoutOverdue },
             staff = planned.plan.staff,
             projectedLate = planned.plan.projectedLate,
+            unsalvageable = planned.plan.unsalvageable,
             extraStaffNeeded = planned.plan.extraStaffNeeded,
         )
         return BoardView(

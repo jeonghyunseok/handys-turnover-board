@@ -93,6 +93,22 @@ class CapacityPlannerTest {
     }
 
     @Test
+    fun `지금 시작해도 늦는 방은 인력으로 못 구하는 방으로 따로 센다`() {
+        // 11:30 현재: 301 은 마감 11:45 인데 50분 남음 → 단독으로도 늦음. 302·303 은 1명이면 대기열 때문에 늦고, 1명 더 있으면 해결
+        val items = listOf(
+            item(1, "301", "12:00"),
+            item(2, "302", "13:30"),
+            item(3, "303", "13:30"),
+            item(4, "304", "13:30"),
+        )
+        val plan = planner.plan(items, staff = 1, now = at("11:30"))
+        assertTrue(plan.plans.getValue(1).unsalvageable)
+        assertEquals(1, plan.unsalvageable)
+        assertTrue(plan.projectedLate > 1)
+        assertEquals(1, plan.extraStaffNeeded, "못 구하는 방 때문에 '해결 불가'로 뭉개지면 안 된다")
+    }
+
+    @Test
     fun `청소 중인 방은 담당자를 남은 시간만큼 점유한다`() {
         // 1명이 11:00 부터 펜트하우스 청소 중(13:00 끝) → 대기 중인 스튜디오는 13:00 시작
         val items = listOf(
