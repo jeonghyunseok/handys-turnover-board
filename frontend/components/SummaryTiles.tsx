@@ -83,7 +83,7 @@ export function StaffingBanner({ summary }: { summary: BoardSummary }) {
           {fixable > 0 &&
             (extra === null
               ? `대기열 때문에 늦는 ${fixable}개 방은 추가 인력 5명으로도 해결되지 않습니다. `
-              : `하우스키퍼 ${extra}명을 추가하면 대기열 때문에 늦는 ${fixable}개 방을 지킬 수 있습니다. `)}
+              : `하우스키퍼를 최대 ${extra}명 추가하면 대기열 때문에 늦는 ${fixable}개 방을 지킬 수 있습니다. `)}
           {summary.unsalvageable > 0 &&
             `${summary.unsalvageable}개 방은 지금 시작해도 늦습니다 → 객실 변경·게스트 안내를 검토하세요.`}
         </div>
