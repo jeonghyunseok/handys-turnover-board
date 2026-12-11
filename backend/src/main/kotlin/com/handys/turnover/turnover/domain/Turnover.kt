@@ -1,5 +1,6 @@
 package com.handys.turnover.turnover.domain
 
+import com.handys.turnover.property.domain.RoomType
 import com.handys.turnover.common.DomainRuleViolation
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
@@ -138,7 +139,7 @@ class Turnover(
         return RiskTransition(becameAtRisk, becameCritical)
     }
 
-    fun toRiskInput(roomType: com.handys.turnover.property.domain.RoomType, scheduledCheckoutAt: Instant, inboundCheckInAt: Instant?) =
+    fun toRiskInput(roomType: RoomType, scheduledCheckoutAt: Instant, inboundCheckInAt: Instant?) =
         RiskInput(
             status = status,
             roomType = roomType,
