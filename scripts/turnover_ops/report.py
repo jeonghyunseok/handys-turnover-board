@@ -27,7 +27,9 @@ def _hhmm(iso: str | None) -> str:
     return "-" if not iso else datetime.fromisoformat(iso).astimezone(KST).strftime("%H:%M")
 
 
-def calibration_suggestions(metrics: dict, threshold: float = CALIBRATION_THRESHOLD, min_samples: int = MIN_SAMPLES) -> list[str]:
+def calibration_suggestions(
+    metrics: dict, threshold: float = CALIBRATION_THRESHOLD, min_samples: int = MIN_SAMPLES
+) -> list[str]:
     out = []
     for c in metrics["cleanTimeByType"]:
         actual, standard, n = c["actualAvgMinutes"], c["standardMinutes"], c["samples"]
@@ -36,7 +38,10 @@ def calibration_suggestions(metrics: dict, threshold: float = CALIBRATION_THRESH
         diff = (actual - standard) / standard
         if abs(diff) >= threshold:
             direction = "늘리는" if diff > 0 else "줄이는"
-            out.append(f"{c['label']}: 실측 평균 {actual:.0f}분 vs 표준 {standard}분({diff:+.0%}, n={n}) → 표준을 {round(actual)}분으로 {direction} 것을 검토")
+            out.append(
+                f"{c['label']}: 실측 평균 {actual:.0f}분 vs 표준 {standard}분({diff:+.0%}, n={n}) "
+                f"→ 표준을 {round(actual)}분으로 {direction} 것을 검토"
+            )
     return out
 
 
@@ -62,14 +67,17 @@ def render(property_name: str, day: date, metrics: dict, board: dict) -> str:
         lines += ["| 객실 | 타입 | 마감 | 입실 가능 | 담당 |", "|---|---|---|---|---|"]
         for t in sorted(late, key=lambda t: t["room"]["number"]):
             lines.append(
-                f"| {md_cell(t['room']['number'])} | {md_cell(t['room']['typeLabel'])} | {_hhmm(t['risk']['deadline'])} | {_hhmm(t['readyAt'])} | {md_cell(t['assignee'] or '-')} |"
+                f"| {md_cell(t['room']['number'])} | {md_cell(t['room']['typeLabel'])} "
+                f"| {_hhmm(t['risk']['deadline'])} | {_hhmm(t['readyAt'])} | {md_cell(t['assignee'] or '-')} |"
             )
     else:
         lines.append("없음 🎉")
 
     lines += ["", "## 청소 실측 vs 표준", "", "| 타입 | 표준 | 실측 평균 | 표본 |", "|---|---|---|---|"]
     for c in metrics["cleanTimeByType"]:
-        lines.append(f"| {md_cell(c['label'])} | {c['standardMinutes']}분 | {_min(c['actualAvgMinutes'])} | {c['samples']} |")
+        lines.append(
+            f"| {md_cell(c['label'])} | {c['standardMinutes']}분 | {_min(c['actualAvgMinutes'])} | {c['samples']} |"
+        )
 
     suggestions = calibration_suggestions(metrics)
     lines += ["", "## 다음 액션 제안", ""]

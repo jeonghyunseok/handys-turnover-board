@@ -22,14 +22,27 @@ from .safety import csv_cell, terminal
 HEADERS = ["예약번호", "지점코드", "객실번호", "채널", "투숙객", "체크인", "체크아웃", "상태"]
 
 CHANNELS = {
-    "에어비앤비": "AIRBNB", "airbnb": "AIRBNB",
-    "아고다": "AGODA", "agoda": "AGODA",
-    "부킹닷컴": "BOOKING", "booking": "BOOKING", "booking.com": "BOOKING",
-    "야놀자": "YANOLJA", "yanolja": "YANOLJA",
-    "자사": "DIRECT", "direct": "DIRECT", "자사앱": "DIRECT",
+    "에어비앤비": "AIRBNB",
+    "airbnb": "AIRBNB",
+    "아고다": "AGODA",
+    "agoda": "AGODA",
+    "부킹닷컴": "BOOKING",
+    "booking": "BOOKING",
+    "booking.com": "BOOKING",
+    "야놀자": "YANOLJA",
+    "yanolja": "YANOLJA",
+    "자사": "DIRECT",
+    "direct": "DIRECT",
+    "자사앱": "DIRECT",
 }
 
-STATUSES = {"확정": "CONFIRMED", "confirmed": "CONFIRMED", "취소": "CANCELLED", "cancelled": "CANCELLED", "canceled": "CANCELLED"}
+STATUSES = {
+    "확정": "CONFIRMED",
+    "confirmed": "CONFIRMED",
+    "취소": "CANCELLED",
+    "cancelled": "CANCELLED",
+    "canceled": "CANCELLED",
+}
 
 DATETIME_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y.%m.%d %H:%M")
 
@@ -97,16 +110,18 @@ def parse(text: str, tz: tzinfo = KST) -> ParseResult:
             continue
 
         seen[ext_id] = line_no
-        result.rows.append({
-            "externalId": ext_id,
-            "propertyCode": rec["지점코드"],
-            "roomNumber": rec["객실번호"],
-            "channel": CHANNELS.get(rec["채널"].lower(), "OTHER"),
-            "guestName": rec["투숙객"],
-            "checkInAt": check_in.isoformat(),
-            "checkOutAt": check_out.isoformat(),
-            "status": status,
-        })
+        result.rows.append(
+            {
+                "externalId": ext_id,
+                "propertyCode": rec["지점코드"],
+                "roomNumber": rec["객실번호"],
+                "channel": CHANNELS.get(rec["채널"].lower(), "OTHER"),
+                "guestName": rec["투숙객"],
+                "checkInAt": check_in.isoformat(),
+                "checkOutAt": check_out.isoformat(),
+                "status": status,
+            }
+        )
     return result
 
 
@@ -122,16 +137,31 @@ def parse_file(path: Path, tz: tzinfo = KST) -> ParseResult:
 
 def write(rows: list[dict], path: Path) -> None:
     """적재 형식 dict 를 다시 PMS export 형식 CSV 로 쓴다 (샘플 데이터 생성용)."""
-    reverse_channel = {"AIRBNB": "에어비앤비", "AGODA": "아고다", "BOOKING": "부킹닷컴", "YANOLJA": "야놀자", "DIRECT": "자사"}
+    reverse_channel = {
+        "AIRBNB": "에어비앤비",
+        "AGODA": "아고다",
+        "BOOKING": "부킹닷컴",
+        "YANOLJA": "야놀자",
+        "DIRECT": "자사",
+    }
     reverse_status = {"CONFIRMED": "확정", "CANCELLED": "취소"}
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(HEADERS)
         for r in rows:
-            w.writerow([csv_cell(v) for v in (
-                r["externalId"], r["propertyCode"], r["roomNumber"], reverse_channel.get(r["channel"], "기타"), r["guestName"],
-                datetime.fromisoformat(r["checkInAt"]).astimezone(KST).strftime("%Y-%m-%d %H:%M"),
-                datetime.fromisoformat(r["checkOutAt"]).astimezone(KST).strftime("%Y-%m-%d %H:%M"),
-                reverse_status[r["status"]],
-            )])
+            w.writerow(
+                [
+                    csv_cell(v)
+                    for v in (
+                        r["externalId"],
+                        r["propertyCode"],
+                        r["roomNumber"],
+                        reverse_channel.get(r["channel"], "기타"),
+                        r["guestName"],
+                        datetime.fromisoformat(r["checkInAt"]).astimezone(KST).strftime("%Y-%m-%d %H:%M"),
+                        datetime.fromisoformat(r["checkOutAt"]).astimezone(KST).strftime("%Y-%m-%d %H:%M"),
+                        reverse_status[r["status"]],
+                    )
+                ]
+            )

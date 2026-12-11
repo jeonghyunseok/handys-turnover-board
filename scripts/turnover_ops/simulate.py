@@ -61,11 +61,12 @@ def behavior_for(external_id: str, seed: int, issue_ids: set[str], reject_ids: s
 
 
 class DaySimulation:
-    def __init__(
+    def __init__(  # noqa: PLR0913 — 시나리오 설정값. 키워드 전용이라 호출부가 읽힌다
         self,
         api: TurnoverApi,
         property_code: str,
         day: date,
+        *,
         strategy: str = "board",
         seed: int = 7,
         step_minutes: int = 5,
@@ -122,7 +123,11 @@ class DaySimulation:
         now = self.start
         self.api.set_clock(now)
         self._prepare_behaviors(self._board())
-        self._say(now, f"[{self.strategy}] {self.property['name']} 시뮬레이션 시작 · 하우스키퍼 {len(self.staff)}명 · 턴오버 {len(self.behaviors)}건")
+        self._say(
+            now,
+            f"[{self.strategy}] {self.property['name']} 시뮬레이션 시작 · "
+            f"하우스키퍼 {len(self.staff)}명 · 턴오버 {len(self.behaviors)}건",
+        )
 
         while now <= self.end:
             self.api.set_clock(now)
@@ -141,7 +146,12 @@ class DaySimulation:
             if t["risk"]["readyLate"] or t["risk"]["level"] == "BREACHED"
         ]
         rate = metrics["onTimeRate"]
-        self._say(now, f"[{self.strategy}] 종료 · 정시 준비율 {rate * 100:.1f}% ({metrics['onTime']}/{metrics['decided']})" if rate is not None else "종료")
+        self._say(
+            now,
+            f"[{self.strategy}] 종료 · 정시 준비율 {rate * 100:.1f}% ({metrics['onTime']}/{metrics['decided']})"
+            if rate is not None
+            else "종료",
+        )
         return SimulationResult(self.strategy, metrics, self.log, late)
 
     # ------------------------------------------------------------------
@@ -205,8 +215,13 @@ class DaySimulation:
             return
         self.cs_done = True
         target = next(
-            (t for t in sorted(self._board(), key=lambda t: t["room"]["number"])
-             if t["inbound"] and datetime.fromisoformat(t["inbound"]["checkInAt"]) >= self._at("15:00") and t["status"] != "READY"),
+            (
+                t
+                for t in sorted(self._board(), key=lambda t: t["room"]["number"])
+                if t["inbound"]
+                and datetime.fromisoformat(t["inbound"]["checkInAt"]) >= self._at("15:00")
+                and t["status"] != "READY"
+            ),
             None,
         )
         if target is None:
@@ -231,7 +246,10 @@ class DaySimulation:
             if self.api.schedule_impact(inbound["reservationId"], check_in_at=candidate)["safe"]:
                 break
         after = impact["inboundTurnover"]["after"]
-        self._say(now, f"CS: {room} 얼리 체크인 {wanted} 요청 → 미리보기 결과 '{after['label']}' → {candidate:%H:%M} 으로 역제안")
+        self._say(
+            now,
+            f"CS: {room} 얼리 체크인 {wanted} 요청 → 미리보기 결과 '{after['label']}' → {candidate:%H:%M} 으로 역제안",
+        )
         if candidate < datetime.fromisoformat(inbound["checkInAt"]):
             self.api.reschedule(inbound["reservationId"], check_in_at=candidate, actor="CS")
 
@@ -247,7 +265,8 @@ class DaySimulation:
             # 보드가 계산한 작업 순번(인력 경합 반영)을 따른다
             candidates.sort(key=lambda t: (t["priority"] is None, t["priority"] or 0))
 
-        for hk, t in zip(idle, candidates):
+        # 놀고 있는 인원 수만큼만 배정한다 (길이가 다른 것이 정상)
+        for hk, t in zip(idle, candidates, strict=False):
             b = self.behaviors[t["outbound"]["externalId"]]
             standard = t["risk"]["remainingWorkMinutes"] - INSPECTION_MINUTES
             rework = t["inspectionRejectCount"] > 0
@@ -264,4 +283,6 @@ class DaySimulation:
             hint = f" · 여유 {slack}분" if slack is not None else ""
             if self.strategy != "naive" and t["priority"]:
                 hint = f" · 순번 {t['priority']}{hint}" + (" · 후순위 조정" if t["deferred"] else "")
-            self._say(now, f"{hk.name}: {t['room']['number']}({t['room']['typeLabel']}) 청소 시작 · 예상 {minutes}분{hint}")
+            self._say(
+                now, f"{hk.name}: {t['room']['number']}({t['room']['typeLabel']}) 청소 시작 · 예상 {minutes}분{hint}"
+            )
