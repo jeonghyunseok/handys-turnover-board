@@ -14,7 +14,7 @@ import java.time.Duration
 import java.time.Instant
 
 /** 계획 메타: 인력 경합 반영 결과 */
-data class PlanMeta(val priority: Int?, val queueDelay: Duration, val deferred: Boolean) {
+data class PlanMeta(val priority: Int?, val queueDelay: Duration, val deferred: Boolean, val unsalvageable: Boolean = false) {
     companion object {
         val NONE = PlanMeta(null, Duration.ZERO, false)
     }

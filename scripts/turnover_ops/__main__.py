@@ -68,7 +68,7 @@ def cmd_simulate(args) -> int:
     api = _api(args)
     if not args.keep:
         _seed_day(api, args.property, args.date, args.seed)
-    sim = DaySimulation(api, args.property, args.date, strategy=args.strategy, seed=args.seed, housekeepers=args.housekeepers, verbose=not args.quiet)
+    sim = DaySimulation(api, args.property, args.date, strategy=args.strategy, seed=args.seed, housekeepers=args.housekeepers, end=args.until, verbose=not args.quiet)
     sim.run()
     return 0
 
@@ -174,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--strategy", choices=["board", "naive"], default="board")
     p.add_argument("--housekeepers", type=int)
     p.add_argument("--keep", action="store_true", help="초기화·샘플 적재 없이 현재 데이터로 실행")
+    p.add_argument("--until", default="17:00", help="이 시각(HH:MM)에서 멈춤. 화면 데모용으로 하루 중간에 세울 때 사용")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_simulate)
 

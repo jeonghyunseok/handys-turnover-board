@@ -1,0 +1,194 @@
+.wrap {
+  overflow-x: auto;
+  padding: 8px 18px 16px;
+}
+
+.grid {
+  position: relative;
+  min-width: 720px;
+  display: grid;
+  grid-template-columns: 112px 1fr;
+}
+
+.axisLabel {
+  height: 24px;
+}
+
+.axis {
+  position: relative;
+  height: 24px;
+}
+
+.axis span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.row {
+  display: contents;
+  cursor: pointer;
+}
+
+.row:hover .track {
+  background: var(--color-brand-subtle);
+}
+
+.rowLabel {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 8px;
+  align-items: baseline;
+  gap: 6px;
+  height: 26px;
+  line-height: 26px;
+  font-size: var(--text-xs);
+}
+
+.rowLabel strong {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.rowLabel span {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track {
+  position: relative;
+  overflow: hidden;
+  height: 26px;
+  border-bottom: 1px solid var(--color-bg-muted);
+}
+
+.track i {
+  position: absolute;
+  display: block;
+}
+
+.gridLine {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-bg-muted);
+}
+
+.wait {
+  top: 11px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--color-text-muted) 0 4px, transparent 4px 7px);
+  opacity: 0.6;
+}
+
+.work {
+  top: 6px;
+  height: 14px;
+  border-radius: 4px;
+  min-width: 3px;
+}
+
+.BREACHED { background: var(--risk-breached); }
+.CRITICAL { background: var(--risk-critical); }
+.AT_RISK { background: var(--risk-at-risk); }
+.ON_TRACK { background: var(--risk-on-track); }
+.NO_DEADLINE { background: var(--color-mono-500, #bbb); }
+.READY { background: var(--color-primary-500); opacity: 0.55; }
+
+.checkout {
+  top: 5px;
+  width: 2px;
+  height: 16px;
+  background: var(--color-text-secondary);
+}
+
+.deadline {
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--color-brand-brown);
+}
+
+.checkin {
+  top: 8px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  border: 2px solid var(--color-brand-brown);
+  background: var(--color-white);
+}
+
+.nowLine {
+  position: absolute;
+  top: 20px;
+  bottom: 0;
+  width: 0;
+  border-left: 2px dashed var(--color-accent);
+  pointer-events: none;
+}
+
+.nowLine span {
+  position: absolute;
+  top: -18px;
+  left: 4px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend i {
+  display: inline-block;
+}
+
+.legendCheckout {
+  width: 2px;
+  height: 12px;
+  background: var(--color-text-secondary);
+}
+
+.legendWait {
+  width: 16px;
+  height: 4px;
+  background: repeating-linear-gradient(90deg, var(--color-text-muted) 0 4px, transparent 4px 7px);
+}
+
+.legendWork {
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--risk-on-track);
+}
+
+.legendDeadline {
+  width: 2px;
+  height: 12px;
+  background: var(--color-brand-brown);
+}
+
+.legendCheckin {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--color-brand-brown);
+}
