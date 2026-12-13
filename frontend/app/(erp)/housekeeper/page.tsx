@@ -23,6 +23,10 @@ const DOOR_HINT: Record<string, string> = {
   CLEANING: "청소 완료: 직원 퇴장 시 자동 기록",
 };
 const LEAVE_MS = 240;
+function since(d: Date) {
+  const minutes = Math.floor((Date.now() - d.getTime()) / 60_000);
+  return minutes < 1 ? "방금 갱신" : `${minutes}분 전 갱신`;
+}
 
 function MyWork() {
   const { propertyId, actor } = useShell();
@@ -30,10 +34,19 @@ function MyWork() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [leavingId, setLeavingId] = useState<number | null>(null);
 
-  const tasks = usePolling(async () => (propertyId ? api.tasks(propertyId, actor) : []), [propertyId, actor], 10_000);
+  const tasks = usePolling(
+    async () => (propertyId ? api.tasks(propertyId, actor) : []),
+    [propertyId, actor],
+    10_000,
+  );
   const list = tasks.data ?? [];
 
-  const todo = list.filter((t) => t.status !== "READY").sort((a, b) => Number(b.status === "CLEANING") - Number(a.status === "CLEANING"));
+  const todo = list
+    .filter((t) => t.status !== "READY")
+    .sort(
+      (a, b) =>
+        Number(b.status === "CLEANING") - Number(a.status === "CLEANING"),
+    );
   const done = list.filter((t) => t.status === "READY");
   const [first, ...rest] = todo;
   const listRef = useFlip<HTMLOListElement>([rest.map((t) => t.id).join(",")]);
@@ -50,7 +63,11 @@ function MyWork() {
         await new Promise((r) => setTimeout(r, LEAVE_MS));
       }
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? "변경 충돌, 최신 정보로 갱신" : String((e as Error).message ?? e));
+      setError(
+        e instanceof ApiError && e.status === 409
+          ? "변경 충돌, 최신 정보로 갱신"
+          : String((e as Error).message ?? e),
+      );
     } finally {
       await tasks.refresh();
       setLeavingId(null);
@@ -60,9 +77,20 @@ function MyWork() {
 
   return (
     <div className={styles.main} data-tour="tasks">
-      <p className={styles.hello}>
-        <strong>{actor}</strong>님, 오늘 끝낸 방 {done.length}실{tasks.loading && tasks.data && <Spinner size={12} />}
-      </p>
+      <div className={styles.helloRow}>
+        <p className={styles.hello}>
+          <span>
+            <strong>{actor}</strong>님, 오늘 끝낸 방 {done.length}실
+          </span>
+          {tasks.loading && tasks.data && <Spinner size={12} />}
+        </p>
+        {tasks.updatedAt && (
+          <span className={styles.synced}>
+            {tasks.error ? "연결 끊김, " : ""}
+            {since(tasks.updatedAt)}
+          </span>
+        )}
+      </div>
 
       {error && (
         <p className={styles.error} role="alert">
@@ -75,7 +103,13 @@ function MyWork() {
         {!tasks.data ? (
           <ListSkeleton rows={1} />
         ) : first ? (
-          <NextCard key={first.id} t={first} busy={busyId === first.id} leaving={leavingId === first.id} onManual={() => manual(first)} />
+          <NextCard
+            key={first.id}
+            t={first}
+            busy={busyId === first.id}
+            leaving={leavingId === first.id}
+            onManual={() => manual(first)}
+          />
         ) : (
           <p className={styles.empty}>대기 객실 없음</p>
         )}
@@ -89,8 +123,12 @@ function MyWork() {
               <li key={t.id} data-flip-key={t.id} className={styles.queueRow}>
                 <span className={styles.order}>{t.priority ?? "-"}</span>
                 <strong>{t.room.number}</strong>
-                <span className={styles.muted}>{t.assignee === actor ? "내 배정" : t.statusLabel}</span>
-                <span className={styles.deadline}>{t.risk.deadline ? `${hhmm(t.risk.deadline)}까지` : ""}</span>
+                <span className={styles.muted}>
+                  {t.assignee === actor ? "내 배정" : t.statusLabel}
+                </span>
+                <span className={styles.deadline}>
+                  {t.risk.deadline ? `${hhmm(t.risk.deadline)}까지` : ""}
+                </span>
                 <Tag tone={RISK_TONE[t.risk.level]}>{t.risk.label}</Tag>
               </li>
             ))}
@@ -101,8 +139,24 @@ function MyWork() {
   );
 }
 
-function NextCard({ t, busy, leaving, onManual }: { t: Turnover; busy: boolean; leaving: boolean; onManual: () => void }) {
+function NextCard({
+  t,
+  busy,
+  leaving,
+  onManual,
+}: {
+  t: Turnover;
+  busy: boolean;
+  leaving: boolean;
+  onManual: () => void;
+}) {
   const next = nextAction(t);
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(timer);
+  }, [armed]);
   return (
     <article className={`${styles.card} ${leaving ? styles.leaving : ""}`}>
       <div className={styles.cardTop}>
@@ -138,14 +192,33 @@ function NextCard({ t, busy, leaving, onManual }: { t: Turnover; busy: boolean; 
         </p>
       )}
 
+      {t.earlyRequest && (
+        <p className={styles.hint}>
+          이른 입실 요청 {hhmm(t.earlyRequest.requestedAt)}, 안내{" "}
+          {hhmm(t.earlyRequest.offeredAt)}
+        </p>
+      )}
+
       <p className={styles.door}>
         <span className={styles.doorDot} aria-hidden />
         {DOOR_HINT[t.status]}
       </p>
 
       {next && (
-        <Button variant="ghost" size="sm" busy={busy} onClick={onManual} className={styles.manual}>
-          수동 기록: {next.label}
+        <Button
+          variant={armed ? "primary" : "secondary"}
+          block
+          busy={busy}
+          onClick={() => {
+            if (!armed) return setArmed(true);
+            setArmed(false);
+            onManual();
+          }}
+          className={styles.manual}
+        >
+          {armed
+            ? `한 번 더 눌러 ${next.label} 기록`
+            : `수동 기록: ${next.label}`}
         </Button>
       )}
     </article>
@@ -156,38 +229,52 @@ function StaffOverview() {
   const { board, propertyId, openTurnover } = useShell();
   const [staff, setStaff] = useState<Housekeeper[] | null>(null);
   useEffect(() => {
-    if (propertyId) api.housekeepers(propertyId).then(setStaff).catch(() => setStaff([]));
+    if (propertyId)
+      api
+        .housekeepers(propertyId)
+        .then(setStaff)
+        .catch(() => setStaff([]));
   }, [propertyId]);
 
   if (!board || !staff) return <ListSkeleton rows={3} />;
 
-  const by = (name: string) => board.turnovers.filter((t) => t.assignee === name);
+  const by = (name: string) =>
+    board.turnovers.filter((t) => t.assignee === name);
   const unassigned = board.turnovers
     .filter((t) => !t.assignee && t.status !== "READY")
     .sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99));
 
   return (
-    <div className={styles.overview} data-tour="tasks">
+    <div className={styles.overview}>
       <p className={styles.lead}>
-        하우스키퍼 {staff.length}명, 기록은 도어락이 자동으로 남깁니다. 방을 누르면 담당을 바꾸거나 이력을 볼 수 있습니다.
+        하우스키퍼 {staff.length}명, 기록은 도어락이 자동으로 남깁니다. 방을
+        누르면 담당을 바꾸거나 이력을 볼 수 있습니다.
       </p>
-      <div className={styles.staffGrid}>
+      <div className={styles.staffGrid} data-tour="tasks">
         {staff.map((h) => {
           const mine = by(h.name);
           const now = mine.find((t) => t.status === "CLEANING");
-          const queued = mine.filter((t) => t.status === "WAITING_CHECKOUT" || t.status === "DIRTY");
+          const queued = mine.filter(
+            (t) => t.status === "WAITING_CHECKOUT" || t.status === "DIRTY",
+          );
           const done = mine.filter((t) => t.status === "READY");
           return (
             <article key={h.id} className={styles.staffCard}>
               <header>
                 <strong>{h.name}</strong>
-                <Tag tone={now ? "info" : "gray"}>{now ? "청소 중" : "대기"}</Tag>
+                <Tag tone={now ? "info" : "gray"}>
+                  {now ? "청소 중" : "대기"}
+                </Tag>
               </header>
               {now ? (
-                <button className={styles.current} onClick={() => openTurnover(now.id)}>
+                <button
+                  className={styles.current}
+                  onClick={() => openTurnover(now.id)}
+                >
                   <span className={styles.currentRoom}>{now.room.number}</span>
                   <span>
-                    {now.room.typeLabel}, 예상 완료 <b>{hhmm(now.risk.projectedReadyAt)}</b>
+                    {now.room.typeLabel}, 예상 완료{" "}
+                    <b>{hhmm(now.risk.projectedReadyAt)}</b>
                   </span>
                   <Tag tone={RISK_TONE[now.risk.level]}>{now.risk.label}</Tag>
                 </button>
@@ -207,7 +294,11 @@ function StaffOverview() {
               {queued.length > 0 && (
                 <div className={styles.chipsRow}>
                   {queued.map((t) => (
-                    <button key={t.id} className={styles.roomChip} onClick={() => openTurnover(t.id)}>
+                    <button
+                      key={t.id}
+                      className={styles.roomChip}
+                      onClick={() => openTurnover(t.id)}
+                    >
                       {t.room.number}
                     </button>
                   ))}
@@ -226,11 +317,16 @@ function StaffOverview() {
           <ol className={styles.queue}>
             {unassigned.map((t) => (
               <li key={t.id}>
-                <button className={styles.queueButton} onClick={() => openTurnover(t.id)}>
+                <button
+                  className={styles.queueButton}
+                  onClick={() => openTurnover(t.id)}
+                >
                   <span className={styles.order}>{t.priority ?? "-"}</span>
                   <strong>{t.room.number}</strong>
                   <span className={styles.muted}>{t.statusLabel}</span>
-                  <span className={styles.deadline}>{t.risk.deadline ? `${hhmm(t.risk.deadline)}까지` : ""}</span>
+                  <span className={styles.deadline}>
+                    {t.risk.deadline ? `${hhmm(t.risk.deadline)}까지` : ""}
+                  </span>
                   <Tag tone={RISK_TONE[t.risk.level]}>{t.risk.label}</Tag>
                 </button>
               </li>

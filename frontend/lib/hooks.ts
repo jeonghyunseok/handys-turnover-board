@@ -4,10 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { Property } from "./types";
 
-export function usePolling<T>(load: () => Promise<T>, deps: unknown[], intervalMs = 10_000) {
+export function usePolling<T>(
+  load: () => Promise<T>,
+  deps: unknown[],
+  intervalMs = 10_000,
+) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const loadRef = useRef(load);
   loadRef.current = load;
 
@@ -17,6 +22,7 @@ export function usePolling<T>(load: () => Promise<T>, deps: unknown[], intervalM
       const next = await loadRef.current();
       setData(next);
       setError(null);
+      setUpdatedAt(new Date());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -33,7 +39,7 @@ export function usePolling<T>(load: () => Promise<T>, deps: unknown[], intervalM
     return () => clearInterval(timer);
   }, [...deps, intervalMs, refresh]);
 
-  return { data, error, loading, refresh };
+  return { data, error, loading, refresh, updatedAt };
 }
 
 const STORAGE_KEY = "turnover.propertyId";
@@ -50,9 +56,10 @@ export function useProperty() {
         let saved: number | null = null;
         try {
           saved = Number(localStorage.getItem(STORAGE_KEY)) || null;
-        } catch {
-        }
-        setPropertyIdState(list.find((p) => p.id === saved)?.id ?? list[0]?.id ?? null);
+        } catch {}
+        setPropertyIdState(
+          list.find((p) => p.id === saved)?.id ?? list[0]?.id ?? null,
+        );
       })
       .catch(() => setProperties([]));
   }, []);
@@ -61,9 +68,13 @@ export function useProperty() {
     setPropertyIdState(id);
     try {
       localStorage.setItem(STORAGE_KEY, String(id));
-    } catch {
-    }
+    } catch {}
   };
 
-  return { properties, propertyId, setPropertyId, property: properties.find((p) => p.id === propertyId) ?? null };
+  return {
+    properties,
+    propertyId,
+    setPropertyId,
+    property: properties.find((p) => p.id === propertyId) ?? null,
+  };
 }
