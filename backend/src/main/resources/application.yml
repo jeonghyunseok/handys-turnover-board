@@ -45,9 +45,6 @@ management:
       enabled: false
 
 app:
-  ai:
-    gemini-api-key: ${GEMINI_API_KEY:}
-    gemini-model: ${GEMINI_MODEL:gemini-2.5-flash}
   clock:
     mode: ${CLOCK_MODE:system}
   cors:

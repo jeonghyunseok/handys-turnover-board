@@ -1,4 +1,4 @@
-import type { Arrival, AssistantReply, Board, EventItem, Housekeeper, Property, Turnover, TurnoverAction, TurnoverDetail } from "./types";
+import type { Board, EventItem, Housekeeper, Property, Turnover, TurnoverAction, TurnoverDetail } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -47,8 +47,5 @@ export const api = {
       body: JSON.stringify({ assignee, reason, expectedVersion }),
     }),
   events: (propertyId: number, date?: string) => request<EventItem[]>(`/api/properties/${propertyId}/events${qs({ date })}`),
-  assistant: (reservationCode: string, message: string) =>
-    request<AssistantReply>("/api/guest/assistant", { method: "POST", body: JSON.stringify({ reservationCode, message }) }),
 
-  demoArrivals: (propertyId: number) => request<Arrival[]>(`/api/demo/properties/${propertyId}/arrivals`),
 };

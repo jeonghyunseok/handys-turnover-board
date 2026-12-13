@@ -116,7 +116,9 @@ export default function BoardPage() {
   return (
     <>
       <div className={styles.head}>
-        <DateNav />
+        <div data-tour="date">
+          <DateNav />
+        </div>
         <p>
           {board
             ? past
@@ -132,7 +134,7 @@ export default function BoardPage() {
       {!board && !boardError && <BoardSkeleton />}
       {board && s && (
         <>
-          <section className={styles.stats} aria-label="요약">
+          <section className={styles.stats} aria-label="요약" data-tour="stats">
             {cards.map((c) => (
               <div
                 key={c.key}
@@ -146,30 +148,36 @@ export default function BoardPage() {
                 }
                 aria-pressed={focus === c.key}
               >
-                <Stat {...c.stat} />
-                <span className={styles.statAction}>
-                  {`${c.count}실 보기`}
-                  <svg width="7" height="11" viewBox="0 0 8 12" aria-hidden>
-                    <path
-                      d="M2 1l4.5 5L2 11"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
+                <Stat
+                  {...c.stat}
+                  footer={
+                    <>
+                      {`${c.count}실 보기`}
+                      <svg width="7" height="11" viewBox="0 0 8 12" aria-hidden>
+                        <path
+                          d="M2 1l4.5 5L2 11"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </>
+                  }
+                />
               </div>
             ))}
           </section>
 
-          <RoomTable
-            turnovers={board.turnovers}
-            now={board.now}
-            only={focus ? ONLY[focus] : undefined}
-            onlyKey={focus ?? ""}
-          />
+          <div data-tour="table">
+            <RoomTable
+              turnovers={board.turnovers}
+              now={board.now}
+              only={focus ? ONLY[focus] : undefined}
+              onlyKey={focus ?? ""}
+            />
+          </div>
         </>
       )}
     </>

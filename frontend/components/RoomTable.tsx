@@ -5,13 +5,19 @@ import { useShell } from "@/components/shell/AppShell";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { Pagination, usePage } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
-import { JUDGE_ORDER, JudgeTag, STATUS_TONE, Tag, judge } from "@/components/ui/Tag";
+import {
+  JUDGE_ORDER,
+  JudgeTag,
+  STATUS_TONE,
+  Tag,
+  judge,
+} from "@/components/ui/Tag";
 import { duration, hhmm, reason } from "@/lib/format";
 import { useChanged, useFlip } from "@/lib/motion";
 import type { Turnover, TurnoverStatus } from "@/lib/types";
 import styles from "./RoomTable.module.css";
 
-type SortKey = "risk" | "room" | "nextCheckIn" | "projected" | "slack" | "priority";
+type SortKey = "risk" | "room" | "nextCheckIn" | "projected" | "priority";
 
 const JUDGE_TIP = [
   "늦음: 예상 완료가 준비 마감보다 늦음 (여유 음수)",
@@ -22,23 +28,24 @@ const JUDGE_TIP = [
   "정시 완료, 늦게 완료: 준비 끝난 객실이 마감 전후 중 언제 끝났는지",
 ];
 
-const SLACK_TIP = [
-  "여유 = 준비 마감 − 예상 완료",
-  "준비 마감: 다음 입실 − 15분",
-  "예상 완료: 퇴실(지났으면 지금) + 인력 대기 + 청소 기준 시간",
-  "청소 기준: 스튜디오 40분, 더블 50분, 패밀리 80분, 펜트하우스 120분",
-  "음수면 늦음, 60분 이하면 빠듯함",
+const STATUS_ORDER: TurnoverStatus[] = [
+  "WAITING_CHECKOUT",
+  "DIRTY",
+  "CLEANING",
+  "READY",
 ];
 
-const STATUS_ORDER: TurnoverStatus[] = ["WAITING_CHECKOUT", "DIRTY", "CLEANING", "READY"];
+const time = (iso: string | null) =>
+  iso ? new Date(iso).getTime() : Number.POSITIVE_INFINITY;
 
-const time = (iso: string | null) => (iso ? new Date(iso).getTime() : Number.POSITIVE_INFINITY);
-
-const SORTERS: Record<Exclude<SortKey, "risk">, (t: Turnover) => number | string> = {
+const SORTERS: Record<
+  Exclude<SortKey, "risk">,
+  (t: Turnover) => number | string
+> = {
   room: (t) => t.room.number.padStart(6, "0"),
   nextCheckIn: (t) => time(t.nextCheckInAt),
-  projected: (t) => (t.status === "READY" ? time(t.readyAt) : time(t.risk.projectedReadyAt)),
-  slack: (t) => t.risk.slackMinutes ?? Number.POSITIVE_INFINITY,
+  projected: (t) =>
+    t.status === "READY" ? time(t.readyAt) : time(t.risk.projectedReadyAt),
   priority: (t) => t.priority ?? Number.POSITIVE_INFINITY,
 };
 
@@ -48,16 +55,38 @@ function matchOwner(t: Turnover, owner: string) {
   return t.assignee === owner;
 }
 
-export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: Turnover[]; now: string; only?: (t: Turnover) => boolean; onlyKey?: string }) {
+export function RoomTable({
+  turnovers,
+  now,
+  only,
+  onlyKey = "",
+}: {
+  turnovers: Turnover[];
+  now: string;
+  only?: (t: Turnover) => boolean;
+  onlyKey?: string;
+}) {
   const [filter, setFilter] = useState<string>("ALL");
   const [status, setStatus] = useState<TurnoverStatus | "ALL">("ALL");
   const [query, setQuery] = useState("");
   const [owner, setOwner] = useState<string>("ALL");
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "risk", dir: 1 });
+  const [early, setEarly] = useState<string>("ALL");
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({
+    key: "risk",
+    dir: 1,
+  });
 
   const rows = useMemo(() => {
     const q = query.trim();
-    const list = turnovers.filter((t) => (!only || only(t)) && (filter === "ALL" || judge(t).label === filter) && (status === "ALL" || t.status === status) && matchOwner(t, owner) && (!q || t.room.number.includes(q)));
+    const list = turnovers.filter(
+      (t) =>
+        (!only || only(t)) &&
+        (early === "ALL" || (early === "YES") === !!t.earlyRequest) &&
+        (filter === "ALL" || judge(t).label === filter) &&
+        (status === "ALL" || t.status === status) &&
+        matchOwner(t, owner) &&
+        (!q || t.room.number.includes(q)),
+    );
     if (sort.key === "risk") return sort.dir === 1 ? list : [...list].reverse();
     const get = SORTERS[sort.key];
     return [...list].sort((a, b) => {
@@ -65,10 +94,12 @@ export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: T
       const y = get(b);
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
     });
-  }, [turnovers, filter, status, owner, query, sort, only]);
+  }, [turnovers, filter, status, owner, query, sort, only, early]);
 
   const judgeCounts = new Map<string, number>();
-  turnovers.forEach((t) => judgeCounts.set(judge(t).label, (judgeCounts.get(judge(t).label) ?? 0) + 1));
+  turnovers.forEach((t) =>
+    judgeCounts.set(judge(t).label, (judgeCounts.get(judge(t).label) ?? 0) + 1),
+  );
   const judgeOptions = [
     { value: "ALL", label: "전체", hint: `${turnovers.length}` },
     ...[...judgeCounts.keys()]
@@ -77,40 +108,99 @@ export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: T
   ];
   const statusOptions: { value: TurnoverStatus | "ALL"; label: string }[] = [
     { value: "ALL", label: "전체" },
-    ...STATUS_ORDER.filter((st) => turnovers.some((t) => t.status === st)).map((st) => ({
-      value: st,
-      label: turnovers.find((t) => t.status === st)!.statusLabel,
-    })),
+    ...STATUS_ORDER.filter((st) => turnovers.some((t) => t.status === st)).map(
+      (st) => ({
+        value: st,
+        label: turnovers.find((t) => t.status === st)!.statusLabel,
+      }),
+    ),
   ];
-  const owners = [...new Set(turnovers.map((t) => t.assignee).filter((a): a is string => !!a))].sort();
-  const ownerOptions = [{ value: "ALL", label: "전체" }, { value: "NONE", label: "미배정" }, ...owners.map((o) => ({ value: o, label: o }))];
-  const search = <input className={styles.input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="객실 번호" aria-label="객실 번호 검색" inputMode="numeric" />;
+  const owners = [
+    ...new Set(
+      turnovers.map((t) => t.assignee).filter((a): a is string => !!a),
+    ),
+  ].sort();
+  const ownerOptions = [
+    { value: "ALL", label: "전체" },
+    { value: "NONE", label: "미배정" },
+    ...owners.map((o) => ({ value: o, label: o })),
+  ];
+  const earlyCount = turnovers.filter((t) => t.earlyRequest).length;
+  const earlyOptions = [
+    { value: "ALL", label: "전체" },
+    { value: "YES", label: "요청 있음", hint: String(earlyCount) },
+    { value: "NO", label: "요청 없음" },
+  ];
+  const search = (
+    <input
+      className={styles.input}
+      value={query}
+      onChange={(e) => setQuery(e.target.value)}
+      placeholder="객실 번호"
+      aria-label="객실 번호 검색"
+      inputMode="numeric"
+    />
+  );
 
-  const paged = usePage(rows, 10, `${onlyKey}|${filter}|${status}|${owner}|${query}|${sort.key}|${sort.dir}`);
-  const ref = useFlip<HTMLTableElement>([paged.slice.map((t) => t.id).join(",")]);
-  const cardsRef = useFlip<HTMLUListElement>([paged.slice.map((t) => t.id).join(",")]);
+  const paged = usePage(
+    rows,
+    10,
+    `${onlyKey}|${early}|${filter}|${status}|${owner}|${query}|${sort.key}|${sort.dir}`,
+  );
+  const ref = useFlip<HTMLTableElement>([
+    paged.slice.map((t) => t.id).join(","),
+  ]);
+  const cardsRef = useFlip<HTMLUListElement>([
+    paged.slice.map((t) => t.id).join(","),
+  ]);
   const { openTurnover } = useShell();
 
   function toggle(key: SortKey) {
-    setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
+    setSort((s) =>
+      s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 },
+    );
   }
 
-  const Th = ({ k, children, num, tip }: { k?: SortKey; children: string; num?: boolean; tip?: string[] }) => {
+  const Th = ({
+    k,
+    children,
+    num,
+    tip,
+  }: {
+    k?: SortKey;
+    children: string;
+    num?: boolean;
+    tip?: string[];
+  }) => {
     const active = k && sort.key === k;
     return (
-      <th className={num ? styles.num : undefined} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+      <th
+        className={num ? styles.num : undefined}
+        aria-sort={
+          active ? (sort.dir === 1 ? "ascending" : "descending") : undefined
+        }
+      >
         {k ? (
-          <button className={`${styles.sort} ${active ? styles.sortActive : ""}`} onClick={() => toggle(k)}>
+          <button
+            className={`${styles.sort} ${active ? styles.sortActive : ""}`}
+            onClick={() => toggle(k)}
+          >
             {children}
             <svg width="8" height="12" viewBox="0 0 8 12" aria-hidden>
-              <path d="M4 1 7 4.5H1z" className={active && sort.dir === 1 ? styles.on : undefined} />
-              <path d="M4 11 1 7.5h6z" className={active && sort.dir === -1 ? styles.on : undefined} />
+              <path
+                d="M4 1 7 4.5H1z"
+                className={active && sort.dir === 1 ? styles.on : undefined}
+              />
+              <path
+                d="M4 11 1 7.5h6z"
+                className={active && sort.dir === -1 ? styles.on : undefined}
+              />
             </svg>
           </button>
         ) : (
           children
         )}
-        {tip && <InfoTip label={`${children} 기준`} lines={tip} align={k === "slack" ? "right" : "left"} />}
+        {tip && <InfoTip label={`${children} 기준`} lines={tip} />}
       </th>
     );
   };
@@ -119,31 +209,43 @@ export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: T
     <section className={styles.card}>
       <div className={styles.mobileFilters}>
         {search}
-        <Select label="판단" value={filter} options={judgeOptions} onChange={setFilter} />
-        <Select label="현장 상태" value={status} options={statusOptions} onChange={setStatus} align="right" />
+        <Select
+          label="판단"
+          value={filter}
+          options={judgeOptions}
+          onChange={setFilter}
+        />
+        <Select
+          label="현장 상태"
+          value={status}
+          options={statusOptions}
+          onChange={setStatus}
+          align="right"
+        />
       </div>
 
       <div className={styles.scroll}>
         <table ref={ref} className={styles.table}>
           <colgroup>
-            {[15, 12, 12, 10, 14, 10, 8, 19].map((w, i) => (
+            {[13, 11, 11, 9, 14, 12, 8, 7, 15].map((w, i) => (
               <col key={i} style={{ width: `${w}%` }} />
             ))}
           </colgroup>
           <thead>
             <tr>
               <Th k="room">객실</Th>
-              <Th k="risk" tip={JUDGE_TIP}>판단</Th>
+              <Th k="risk" tip={JUDGE_TIP}>
+                판단
+              </Th>
               <th>현장 상태</th>
               <Th k="nextCheckIn" num>
                 다음 입실
               </Th>
+              <th>이른 입실</th>
               <Th k="projected" num>
                 입실 가능 (예상)
               </Th>
-              <Th k="slack" num tip={SLACK_TIP}>
-                여유
-              </Th>
+              <th className={styles.num}>여유</th>
               <Th k="priority" num>
                 순번
               </Th>
@@ -152,14 +254,43 @@ export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: T
             <tr className={styles.filterRow}>
               <th>{search}</th>
               <th>
-                <Select variant="cell" label="판단" value={filter} options={judgeOptions} onChange={setFilter} />
+                <Select
+                  variant="cell"
+                  label="판단"
+                  value={filter}
+                  options={judgeOptions}
+                  onChange={setFilter}
+                />
               </th>
               <th>
-                <Select variant="cell" label="현장 상태" value={status} options={statusOptions} onChange={setStatus} />
+                <Select
+                  variant="cell"
+                  label="현장 상태"
+                  value={status}
+                  options={statusOptions}
+                  onChange={setStatus}
+                />
               </th>
-              <th colSpan={4} />
+              <th />
               <th>
-                <Select variant="cell" label="담당" value={owner} options={ownerOptions} onChange={setOwner} align="right" />
+                <Select
+                  variant="cell"
+                  label="이른 입실"
+                  value={early}
+                  options={earlyOptions}
+                  onChange={setEarly}
+                />
+              </th>
+              <th colSpan={3} />
+              <th>
+                <Select
+                  variant="cell"
+                  label="담당"
+                  value={owner}
+                  options={ownerOptions}
+                  onChange={setOwner}
+                  align="right"
+                />
               </th>
             </tr>
           </thead>
@@ -171,7 +302,10 @@ export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: T
       <ul ref={cardsRef} className={styles.cards}>
         {paged.slice.map((t) => (
           <li key={t.id} data-flip-key={t.id}>
-            <button className={styles.cardRow} onClick={() => openTurnover(t.id)}>
+            <button
+              className={styles.cardRow}
+              onClick={() => openTurnover(t.id)}
+            >
               <span className={styles.cardTop}>
                 <span className={styles.room}>
                   <strong>{t.room.number}</strong>
@@ -186,23 +320,49 @@ export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: T
                 <span>입실 {hhmm(t.nextCheckInAt)}</span>
                 {t.earlyRequest && <EarlyNote r={t.earlyRequest} />}
                 <span>
-                  예상 <b>{t.status === "READY" ? hhmm(t.readyAt) : hhmm(t.risk.projectedReadyAt)}</b>
+                  예상{" "}
+                  <b>
+                    {t.status === "READY"
+                      ? hhmm(t.readyAt)
+                      : hhmm(t.risk.projectedReadyAt)}
+                  </b>
                 </span>
-                <span>여유 {t.status === "READY" ? "-" : duration(t.risk.slackMinutes)}</span>
-                <span>{t.assignee ?? (t.priority ? `순번 ${t.priority}` : "")}</span>
+                <span>
+                  여유{" "}
+                  {t.status === "READY" ? "-" : duration(t.risk.slackMinutes)}
+                </span>
+                <span>
+                  {t.assignee ?? (t.priority ? `순번 ${t.priority}` : "")}
+                </span>
               </span>
-              {reason(t, now) && <span className={styles.cardReason}>{reason(t, now)}</span>}
+              {reason(t, now) && (
+                <span className={styles.cardReason}>{reason(t, now)}</span>
+              )}
             </button>
           </li>
         ))}
       </ul>
       {rows.length === 0 && <p className={styles.empty}>검색 결과 없음</p>}
-      <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onChange={paged.setPage} />
+      <Pagination
+        page={paged.page}
+        pages={paged.pages}
+        total={paged.total}
+        size={paged.size}
+        onChange={paged.setPage}
+      />
     </section>
   );
 }
 
-function Row({ t, now, onOpen }: { t: Turnover; now: string; onOpen: () => void }) {
+function Row({
+  t,
+  now,
+  onOpen,
+}: {
+  t: Turnover;
+  now: string;
+  onOpen: () => void;
+}) {
   const changed = useChanged(`${t.status}|${t.risk.level}`);
   const why = reason(t, now);
   const ready = t.status === "READY";
@@ -228,18 +388,26 @@ function Row({ t, now, onOpen }: { t: Turnover; now: string; onOpen: () => void 
         <td>
           <Tag tone={STATUS_TONE[t.status]}>{t.statusLabel}</Tag>
         </td>
-        <td className={styles.num}>
-          {hhmm(t.nextCheckInAt)}
-          {t.earlyRequest && <EarlyNote r={t.earlyRequest} />}
+        <td className={styles.num}>{hhmm(t.nextCheckInAt)}</td>
+        <td>
+          {t.earlyRequest ? (
+            <EarlyNote r={t.earlyRequest} />
+          ) : (
+            <span className={styles.muted}>-</span>
+          )}
         </td>
-        <td className={`${styles.num} ${styles.strong}`}>{ready ? hhmm(t.readyAt) : hhmm(t.risk.projectedReadyAt)}</td>
-        <td className={styles.num}>{ready ? "-" : duration(t.risk.slackMinutes)}</td>
+        <td className={`${styles.num} ${styles.strong}`}>
+          {ready ? hhmm(t.readyAt) : hhmm(t.risk.projectedReadyAt)}
+        </td>
+        <td className={styles.num}>
+          {ready ? "-" : duration(t.risk.slackMinutes)}
+        </td>
         <td className={styles.num}>{t.priority ?? "-"}</td>
         <td className={styles.muted}>{t.assignee ?? "-"}</td>
       </tr>
       {why && (
         <tr className={styles.reasonRow}>
-          <td colSpan={8}>{why}</td>
+          <td colSpan={9}>{why}</td>
         </tr>
       )}
     </tbody>
@@ -247,11 +415,13 @@ function Row({ t, now, onOpen }: { t: Turnover; now: string; onOpen: () => void 
 }
 
 function EarlyNote({ r }: { r: NonNullable<Turnover["earlyRequest"]> }) {
-  const staff = r.handledBy === "STAFF";
+  const ok = r.answer === "AVAILABLE" || r.answer === "REGULAR";
   return (
     <span className={styles.early} title={r.answerLabel}>
-      <Tag tone={staff ? "warn" : "info"}>{staff ? "직원 확인" : `요청 ${hhmm(r.requestedAt)}`}</Tag>
-      {!staff && r.offeredAt && r.offeredAt !== r.requestedAt && <small>안내 {hhmm(r.offeredAt)}</small>}
+      <Tag tone={ok ? "success" : "warn"}>
+        {ok ? `${hhmm(r.requestedAt)} 가능` : `${hhmm(r.offeredAt)} 안내`}
+      </Tag>
+      {!ok && <small>요청 {hhmm(r.requestedAt)}</small>}
     </span>
   );
 }

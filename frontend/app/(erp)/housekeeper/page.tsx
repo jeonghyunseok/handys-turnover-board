@@ -59,7 +59,7 @@ function MyWork() {
   }
 
   return (
-    <div className={styles.main}>
+    <div className={styles.main} data-tour="tasks">
       <p className={styles.hello}>
         <strong>{actor}</strong>님, 오늘 끝낸 방 {done.length}실{tasks.loading && tasks.data && <Spinner size={12} />}
       </p>
@@ -167,7 +167,7 @@ function StaffOverview() {
     .sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99));
 
   return (
-    <div className={styles.overview}>
+    <div className={styles.overview} data-tour="tasks">
       <p className={styles.lead}>
         하우스키퍼 {staff.length}명, 기록은 도어락이 자동으로 남깁니다. 방을 누르면 담당을 바꾸거나 이력을 볼 수 있습니다.
       </p>

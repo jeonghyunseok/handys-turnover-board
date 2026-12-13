@@ -230,7 +230,7 @@ input.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  margin-top: 4px;
+  margin-top: 0;
 }
 .early small {
   font-size: var(--text-12);

@@ -149,14 +149,13 @@ class DaySimulation:
             if datetime.fromisoformat(a["checkInAt"]).astimezone(KST).hour >= 14
         ]
         rng = random.Random(f"{self.seed}:{self.day}:ask")
-        for i, a in enumerate(rng.sample(arrivals, min(5, len(arrivals)))):
-            message = (
-                "주차 가능한가요?"
-                if i == 4
-                else rng.choice(["1시에 들어가도 되나요?", "12시 반 입실 가능할까요?", "13시 30분에 체크인 돼요?"])
+        for a in rng.sample(arrivals, min(5, len(arrivals))):
+            wanted = rng.choice(["12:30", "13:00", "13:30"])
+            q = self.api.quote(a["reservationCode"], wanted)
+            self._say(
+                now,
+                f"{a['roomNumber']} 이른 입실 {wanted} 문의 → {q.get('answer')} {(q.get('offeredAt') or '')[11:16]}",
             )
-            reply = self.api.ask(a["reservationCode"], message)
-            self._say(now, f"{a['roomNumber']} 게스트 문의 '{message}' → {reply['text'][:40]}")
 
     def _guest_checkouts(self, now: datetime, turnovers: list[dict]) -> None:
         for t in turnovers:

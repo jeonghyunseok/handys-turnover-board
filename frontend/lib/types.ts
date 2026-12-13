@@ -83,21 +83,6 @@ export interface EarlyCheckInQuote {
   predictedReadyAt: string | null;
 }
 
-export interface AssistantReply {
-  text: string;
-  quote: EarlyCheckInQuote | null;
-  suggestions: string[];
-  parsedBy: "RULE" | "LLM";
-}
-
-export interface Arrival {
-  reservationCode: string;
-  roomNumber: string;
-  roomType: string;
-  checkInAt: string;
-  previousCheckOutAt: string;
-}
-
 export interface EventItem {
   id: number;
   turnoverId: number;

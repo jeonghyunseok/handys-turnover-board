@@ -20,7 +20,6 @@ services:
       API_TOKEN: ${API_TOKEN:-local-dev-token}
       CLOCK_MODE: demo
       CORS_ALLOWED_ORIGINS: http://localhost:3000
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports: ["127.0.0.1:8080:8080"]
     depends_on:
       db: { condition: service_healthy }

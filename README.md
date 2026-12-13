@@ -26,12 +26,12 @@ docker compose up --build
 | 주소 | 내용 |
 |---|---|
 | http://localhost:3000/board | 객실 준비 현황 |
-| http://localhost:3000/settings/architecture | 문제 정의, 근거, 시스템 구조, 데이터 설계 |
+| http://localhost:3000/settings/architecture | 생각한 순서(문제→검증)와 둘러보기 |
 | http://localhost:3000/settings/api | API 문서 (Swagger) |
 | http://localhost:3000/settings/design | 디자인 시스템 |
-| http://localhost:3000/guest | 게스트 이른 입실 문의 |
+| http://localhost:3000/history | 변경 기록 |
 
-상단 오른쪽 사용자 선택으로 역할(본사 운영, 지점 매니저, 하우스키퍼, 게스트)을 바꿀 수 있다. 역할마다 메뉴와 API 권한이 다르다.
+상단 오른쪽 사용자 선택으로 역할(본사 운영, 지점 매니저, 하우스키퍼)을 바꿀 수 있다. 역할마다 메뉴와 API 권한이 다르다.
 
 종료와 초기화:
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { TurnoverDrawer } from "@/components/TurnoverDrawer";
+import { Tour } from "./Tour";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { Tag } from "@/components/ui/Tag";
 import { api } from "@/lib/api";
@@ -30,6 +31,7 @@ interface Shell {
   refreshBoard: () => void;
 
   openTurnover: (id: number) => void;
+  startTour: () => void;
 }
 
 const ShellContext = createContext<Shell | null>(null);
@@ -64,6 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const [collapsed, setCollapsed] = useState(false);
   const [drawerId, setDrawerId] = useState<number | null>(null);
+  const [touring, setTouring] = useState(false);
   const [staffNames, setStaffNames] = useState<string[]>([]);
   const { properties, propertyId, setPropertyId } = useProperty();
   const role = session.role;
@@ -118,7 +121,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     { value: "ADMIN", label: "본사 운영", group: "관리" },
     { value: "MANAGER", label: "지점 매니저", group: "관리" },
     ...staffNames.map((n) => ({ value: `HOUSEKEEPER:${n}`, label: n, group: "하우스키퍼" })),
-    { value: "GUEST", label: "게스트", group: "게스트" },
   ];
 
   const menu = MENU.map((g) => ({ ...g, items: g.items.filter((i) => i.roles.includes(role)) })).filter((g) => g.items.length);
@@ -141,6 +143,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         boardLoading: board.loading,
         refreshBoard: board.refresh,
         openTurnover: setDrawerId,
+        startTour: () => {
+          if (role === "HOUSEKEEPER") switchUser("MANAGER" as UserKey);
+          setTouring(true);
+        },
       }}
     >
       <div className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}>
@@ -169,7 +175,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ))}
               </MenuGroup>
             ))}
-            {role !== "GUEST" && <SettingsMenu pathname={pathname} />}
+            <SettingsMenu pathname={pathname} />
           </nav>
           <div className={styles.me}>
             {session.actor !== roleLabel(role) && <span>{roleLabel(role)}</span>}
@@ -187,7 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {PURPOSE[current] && <span className={styles.purpose}>{PURPOSE[current]}</span>}
 
             <div className={styles.tools}>
-              {role !== "GUEST" && properties.length > 0 && (
+              {properties.length > 0 && (
                 <span className={styles.hideSm}>
                   <Select
                     label="지점"
@@ -215,6 +221,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         staff={staffNames}
         onChanged={board.refresh}
       />
+      <Tour open={touring} onClose={() => setTouring(false)} />
     </ShellContext.Provider>
   );
 }
@@ -251,7 +258,6 @@ const PURPOSE: Record<string, string> = {
   "객실 준비 현황": "입실 시각까지 못 끝낼 객실을 미리 찾아 조치",
   "청소 작업": "치울 순서, 상태는 도어락이 자동 기록",
   "변경 기록": "누가 언제 무엇을 바꿨는지",
-  "게스트 화면": "게스트가 보는 이른 입실 안내, 요청은 객실 준비 현황에 표시",
   "서비스 구조": "문제 정의, 근거, 시스템과 데이터 설계",
   "디자인 시스템": "화면에 쓰는 색, 글자, 컴포넌트",
   "API 문서": "백엔드 API를 직접 호출",
@@ -267,8 +273,6 @@ function Alerts({ board, onOpen }: { board: Board | null; onOpen: (id: number) =
       items.push({ key: `l${t.id}`, tone: "warn", tag: "청소 지연", text: `${t.room.number}호 청소 ${Math.round((new Date(board.now).getTime() - new Date(t.cleaningStartedAt).getTime()) / 60000)}분째 (기준 ${t.room.cleanMinutes}분)`, href: "/board", id: t.id });
     else if (t.risk.checkoutOverdue) items.push({ key: `o${t.id}`, tone: "warn", tag: "퇴실 지연", text: `${t.room.number}호 퇴실 예정 ${hhmm(t.checkOutAt)} 지남`, href: "/board", id: t.id });
   }
-  const handoff = board?.summary.inquiriesHandoff ?? 0;
-  if (handoff) items.push({ key: "h", tone: "warn", tag: "게스트 문의", text: `직원 응대 대기 ${handoff}건`, href: "/guest" });
 
   return (
     <Popover label={`알림 ${items.length}건`} icon={<Icon name="bell" />} badge={items.length}>

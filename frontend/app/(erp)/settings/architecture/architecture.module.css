@@ -471,3 +471,56 @@
     padding: 0 var(--space-2);
   }
 }
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+}
+.hero .statement {
+  margin: var(--space-2) 0 0;
+}
+.tourButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-ink);
+  color: var(--color-bg);
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.tourButton svg {
+  transition: transform var(--duration-base) var(--ease-out);
+}
+.tourButton:hover svg {
+  transform: translateX(3px);
+}
+.flow {
+  display: grid;
+  gap: var(--space-3);
+}
+.flow .stepText small {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-3);
+}
+.flow .stepBody {
+  padding: 0 var(--space-6);
+}
+.flow .toggleOpen .stepBody {
+  padding-bottom: var(--space-5);
+}
+@media (max-width: 760px) {
+  .flow .stepBody {
+    padding: 0 var(--space-4);
+  }
+}

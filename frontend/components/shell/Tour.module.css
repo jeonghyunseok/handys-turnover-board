@@ -1,0 +1,120 @@
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+}
+.dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(17 17 17 / 0.5);
+}
+.spot {
+  position: fixed;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 9999px rgb(17 17 17 / 0.5);
+  pointer-events: none;
+  transition:
+    top var(--duration-move) var(--ease-out),
+    left var(--duration-move) var(--ease-out),
+    width var(--duration-move) var(--ease-out),
+    height var(--duration-move) var(--ease-out);
+}
+.card {
+  position: fixed;
+  width: min(340px, calc(100vw - 16px));
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  box-shadow: 0 12px 32px rgb(17 17 17 / 0.18);
+  animation: card-in var(--duration-base) var(--ease-out);
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+  font-size: var(--text-12);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-3);
+}
+.close {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-text-3);
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.card strong {
+  display: block;
+  font-size: var(--text-18);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.card p {
+  margin: var(--space-2) 0 var(--space-4);
+  font-size: var(--text-14);
+  line-height: 1.6;
+  color: var(--color-text-2);
+}
+.progress {
+  display: flex;
+  gap: 4px;
+  margin-bottom: var(--space-4);
+}
+.progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-line);
+  transition: background-color var(--duration-base) var(--ease-standard);
+}
+.progress .on {
+  background: var(--color-ink);
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.ghost,
+.primary {
+  height: 40px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-md);
+  font-size: var(--text-14);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.ghost {
+  border: 1px solid var(--color-line);
+  background: var(--color-bg);
+  color: var(--color-ink);
+}
+.ghost:disabled {
+  color: var(--color-text-4);
+  cursor: default;
+}
+.primary {
+  border: 1px solid var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .spot {
+    transition: none;
+  }
+}

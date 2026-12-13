@@ -179,7 +179,7 @@ class DoorLockAndAccessIntegrationTest {
         clock.set(kst("11:05")); door("GUEST_EXIT")
         fun quote(time: String): JsonNode = om.readTree(
             mvc.post("/api/guest/early-checkin/quote") {
-                header("X-Actor-Role", "GUEST")
+                header("X-Actor-Role", "SYSTEM")
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"reservationCode":"R-IN-301","time":"$time"}"""
             }.andExpect { status { isOk() } }.andReturn().response.contentAsString,

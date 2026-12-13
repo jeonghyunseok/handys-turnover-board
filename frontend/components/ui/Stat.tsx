@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTweenedNumber } from "@/lib/motion";
 import { InfoTip } from "./InfoTip";
 import type { Tone } from "./Tag";
@@ -13,11 +14,12 @@ interface Props {
   note?: string;
   info?: string[];
   prefix?: string;
+  footer?: ReactNode;
 
   tone?: Tone;
 }
 
-export function Stat({ label, value, unit, digits = 0, note, info, prefix, tone = "gray" }: Props) {
+export function Stat({ label, value, unit, digits = 0, note, info, prefix, footer, tone = "gray" }: Props) {
   const shown = useTweenedNumber(value ?? 0);
   return (
     <div className={styles.stat}>
@@ -31,6 +33,7 @@ export function Stat({ label, value, unit, digits = 0, note, info, prefix, tone 
         {value !== null && unit ? <span className={styles.statUnit}>{unit}</span> : null}
       </div>
       {note ? <div className={styles.statNote}>{note}</div> : null}
+      {footer ? <div className={styles.statFooter}>{footer}</div> : null}
     </div>
   );
 }

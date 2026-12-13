@@ -73,7 +73,7 @@ export default function HistoryPage() {
           {manual}건{events.loading && events.data && <Spinner size={12} />}
         </p>
       </div>
-      <section className={styles.card}>
+      <section className={styles.card} data-tour="history">
         <div className={styles.mobileFilters}>
           {search}
           <Select

@@ -1,10 +1,9 @@
-export type Role = "ADMIN" | "MANAGER" | "HOUSEKEEPER" | "GUEST";
+export type Role = "ADMIN" | "MANAGER" | "HOUSEKEEPER";
 
 export const ROLES: { value: Role; label: string; who: string }[] = [
   { value: "ADMIN", label: "본사 운영", who: "전 지점 현황, 예약 적재, 설정" },
   { value: "MANAGER", label: "지점 매니저", who: "객실 준비 현황, 지연 객실 조치, 게스트 문의 응대" },
   { value: "HOUSEKEEPER", label: "하우스키퍼", who: "청소 순서 확인, 누락 기록 보정" },
-  { value: "GUEST", label: "게스트", who: "이른 입실 문의" },
 ];
 
 export const ROLE_COOKIE = "role";
@@ -30,10 +29,6 @@ export const MENU: { group: string; items: { href: string; label: string; roles:
       { href: "/history", label: "변경 기록", roles: ["ADMIN", "MANAGER"] },
     ],
   },
-  {
-    group: "게스트",
-    items: [{ href: "/guest", label: "게스트 화면", roles: ["ADMIN", "MANAGER", "GUEST"] }],
-  },
 ];
 
-export const homeFor = (r: Role) => (r === "HOUSEKEEPER" ? "/housekeeper" : r === "GUEST" ? "/guest" : "/board");
+export const homeFor = (r: Role) => (r === "HOUSEKEEPER" ? "/housekeeper" : "/board");
