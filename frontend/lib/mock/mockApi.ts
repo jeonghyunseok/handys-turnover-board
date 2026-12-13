@@ -11,6 +11,13 @@ import type {
 export type MockResponse = { status: number; body: unknown };
 type Snapshot = Record<string, unknown>;
 
+function changedLabel(status: TurnoverStatus) {
+  const label = STATUS_LABEL[status];
+  const code = label.charCodeAt(label.length - 1) - 0xac00;
+  const final = code >= 0 && code < 11172 ? code % 28 : 0;
+  return `${label}${final === 0 || final === 8 ? "로" : "으로"} 변경`;
+}
+
 const STATUS_LABEL: Record<TurnoverStatus, string> = {
   WAITING_CHECKOUT: "퇴실 대기",
   DIRTY: "청소 대기",
@@ -353,7 +360,7 @@ export class MockServer {
       this.record(
         next,
         "STATUS_CHANGE",
-        "상태 변경",
+        changedLabel(target),
         current.status,
         target,
         reason,

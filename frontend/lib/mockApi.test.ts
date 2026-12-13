@@ -146,8 +146,10 @@ test("목업 상태 직접 변경은 사유가 있어야 하고 변경 기록에
   assert.equal(room.assigneeCode, "HK0002");
   const events = server.handle("GET", "/api/properties/1/events").body as {
     type: string;
+    label: string;
     note: string | null;
   }[];
   assert.equal(events[0]?.type, "STATUS_CHANGE");
   assert.equal(events[0]?.note, "현장 확인");
+  assert.equal(events[0]?.label, "입실 가능으로 변경");
 });

@@ -5,6 +5,7 @@ import com.handys.turnover.property.domain.PropertyRepository
 import com.handys.turnover.property.domain.RoomRepository
 import com.handys.turnover.turnover.domain.TurnoverEvent
 import com.handys.turnover.turnover.domain.TurnoverEventRepository
+import com.handys.turnover.turnover.domain.TurnoverEventType
 import com.handys.turnover.turnover.domain.TurnoverRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -28,8 +29,11 @@ data class EventView(
     val at: Instant,
 ) {
     companion object {
+        private fun labelOf(e: TurnoverEvent) =
+            if (e.action == TurnoverEventType.STATUS_CHANGE) e.toStatus.changedLabel else e.action.label
+
         fun of(e: TurnoverEvent, roomNumber: String) = EventView(
-            e.id, e.turnoverId, roomNumber, e.action.name, e.action.label, e.fromStatus.name, e.toStatus.name,
+            e.id, e.turnoverId, roomNumber, e.action.name, labelOf(e), e.fromStatus.name, e.toStatus.name,
             e.actor, e.source.name, e.source.label, e.note, e.occurredAt,
         )
     }

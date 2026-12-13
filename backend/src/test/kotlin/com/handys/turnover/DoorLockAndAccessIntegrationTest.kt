@@ -170,7 +170,8 @@ class DoorLockAndAccessIntegrationTest {
         val events = om.readTree(mvc.get("/api/turnovers/$id") { header("X-Actor-Role", "MANAGER") }.andReturn().response.contentAsString)["events"]
         val changes = events.filter { it["type"].asText() == "STATUS_CHANGE" }
         assertEquals(2, changes.size)
-        assertTrue(changes.any { it["note"].asText() == "도어락 고장, 현장 확인" && it["toStatus"].asText() == "READY" }, changes.toString())
+        assertTrue(changes.any { it["note"].asText() == "도어락 고장, 현장 확인" && it["label"].asText() == "입실 가능으로 변경" }, changes.toString())
+        assertTrue(changes.any { it["label"].asText() == "청소 대기로 변경" }, changes.toString())
     }
 
     @Test

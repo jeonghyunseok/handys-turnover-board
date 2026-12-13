@@ -7,6 +7,13 @@ enum class TurnoverStatus(val label: String) {
     READY("입실 가능"),
     ;
 
+    val changedLabel: String
+        get() {
+            val code = label.last().code - 0xAC00
+            val final = if (code in 0 until 11172) code % 28 else 0
+            return "$label${if (final == 0 || final == 8) "로" else "으로"} 변경"
+        }
+
     val isTerminal: Boolean get() = this == READY
 }
 
