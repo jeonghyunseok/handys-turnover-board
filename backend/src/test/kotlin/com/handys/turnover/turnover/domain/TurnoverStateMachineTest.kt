@@ -71,4 +71,37 @@ class TurnoverStateMachineTest {
         assertEquals(TurnoverStatus.CLEANING, t.status)
         assertEquals(null, t.readyAt)
     }
+
+    @Test
+    fun `매니저는 순서와 상관없이 상태를 바꾸고 시각이 맞춰진다`() {
+        val t = turnover()
+        val at = t0.plusSeconds(600)
+        val deadline = t0.plusSeconds(3600)
+        t.overrideStatus(TurnoverStatus.READY, at, "HK0001", deadline)
+        assertEquals(TurnoverStatus.READY, t.status)
+        assertEquals(at, t.checkedOutAt)
+        assertEquals(at, t.cleaningStartedAt)
+        assertEquals(at, t.readyAt)
+        assertEquals(deadline, t.deadlineAtReady)
+        assertEquals("HK0001", t.assigneeCode)
+
+        t.overrideStatus(TurnoverStatus.DIRTY, at.plusSeconds(60), null)
+        assertEquals(TurnoverStatus.DIRTY, t.status)
+        assertNull(t.cleaningStartedAt)
+        assertNull(t.readyAt)
+        assertNull(t.deadlineAtReady)
+        assertEquals("HK0001", t.assigneeCode)
+
+        t.overrideStatus(TurnoverStatus.WAITING_CHECKOUT, at.plusSeconds(120), null)
+        assertNull(t.checkedOutAt)
+    }
+
+    @Test
+    fun `같은 상태로 바꾸거나 담당 없이 청소 중으로 바꿀 수 없다`() {
+        val t = turnover()
+        assertFailsWith<DomainRuleViolation> { t.overrideStatus(TurnoverStatus.WAITING_CHECKOUT, t0, null) }
+        assertFailsWith<DomainRuleViolation> { t.overrideStatus(TurnoverStatus.CLEANING, t0, null) }
+        t.overrideStatus(TurnoverStatus.CLEANING, t0, "HK0002")
+        assertEquals(t0, t.cleaningStartedAt)
+    }
 }

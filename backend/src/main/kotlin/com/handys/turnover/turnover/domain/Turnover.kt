@@ -88,6 +88,45 @@ class Turnover(
         return TransitionResult(from = from, to = status, action = action, at = at)
     }
 
+    fun overrideStatus(target: TurnoverStatus, at: Instant, staffCode: String?, deadline: Instant? = null): TransitionResult {
+        if (target == status) throw DomainRuleViolation("이미 '${status.label}' 상태입니다")
+        val code = staffCode ?: assigneeCode
+        if (target == TurnoverStatus.CLEANING && code == null) {
+            throw DomainRuleViolation("청소 중으로 바꾸려면 담당 하우스키퍼가 필요합니다")
+        }
+        val from = status
+        when (target) {
+            TurnoverStatus.WAITING_CHECKOUT -> {
+                checkedOutAt = null
+                predictedReadyAtCheckout = null
+                cleaningStartedAt = null
+                readyAt = null
+                deadlineAtReady = null
+            }
+            TurnoverStatus.DIRTY -> {
+                checkedOutAt = checkedOutAt ?: at
+                cleaningStartedAt = null
+                readyAt = null
+                deadlineAtReady = null
+            }
+            TurnoverStatus.CLEANING -> {
+                checkedOutAt = checkedOutAt ?: at
+                cleaningStartedAt = if (from == TurnoverStatus.READY) cleaningStartedAt ?: at else at
+                readyAt = null
+                deadlineAtReady = null
+            }
+            TurnoverStatus.READY -> {
+                checkedOutAt = checkedOutAt ?: at
+                cleaningStartedAt = cleaningStartedAt ?: at
+                readyAt = at
+                deadlineAtReady = deadline
+            }
+        }
+        if (staffCode != null || target == TurnoverStatus.CLEANING) assigneeCode = code
+        status = target
+        return TransitionResult(from = from, to = target, action = null, at = at)
+    }
+
     fun assign(next: String?): String? {
         if (status == TurnoverStatus.READY) throw DomainRuleViolation("준비 완료 객실은 담당 변경 불가")
         if (status == TurnoverStatus.CLEANING && next == null) throw DomainRuleViolation("청소 중 객실은 담당 해제 불가")
@@ -116,4 +155,4 @@ class Turnover(
         )
 }
 
-data class TransitionResult(val from: TurnoverStatus, val to: TurnoverStatus, val action: TurnoverAction, val at: Instant)
+data class TransitionResult(val from: TurnoverStatus, val to: TurnoverStatus, val action: TurnoverAction?, val at: Instant)

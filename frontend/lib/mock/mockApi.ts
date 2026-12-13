@@ -108,6 +108,15 @@ export class MockServer {
     if (method === "POST" && transition)
       return this.transition(Number(transition[1]), body.action, actor);
 
+    const status = path.match(/^\/api\/turnovers\/(\d+)\/status$/);
+    if (method === "POST" && status)
+      return this.setStatus(
+        Number(status[1]),
+        body.status,
+        String(body.reason ?? "").trim(),
+        body.assigneeCode ? String(body.assigneeCode) : null,
+      );
+
     const assign = path.match(/^\/api\/turnovers\/(\d+)\/assignee$/);
     if (method === "POST" && assign)
       return this.assign(
@@ -288,6 +297,67 @@ export class MockServer {
       version: t.version + 1,
     }));
     if (next) this.record(next, action, rule.label, rule.from, rule.to, null);
+    return ok(next);
+  }
+
+  private setStatus(
+    id: number,
+    target: TurnoverStatus,
+    reason: string,
+    code: string | null,
+  ): MockResponse {
+    const current = this.find(id)[0];
+    if (!current || !STATUS_LABEL[target]) return fail(404, "객실 준비 없음");
+    if (!reason) return fail(400, "사유를 적어 주세요");
+    if (current.status === target)
+      return fail(409, `이미 '${current.statusLabel}' 상태입니다`);
+    const board = this.boards().find((b) =>
+      b.turnovers.some((x) => x.id === id),
+    );
+    const person = code
+      ? board && this.staff(board.propertyId).find((h) => h.code === code)
+      : null;
+    if (code && !person)
+      return fail(400, `이 지점 하우스키퍼의 사번이 아닙니다: ${code}`);
+    const owner = person ?? null;
+    if (target === "CLEANING" && !owner && !current.assigneeCode)
+      return fail(409, "청소 중으로 바꾸려면 담당 하우스키퍼가 필요합니다");
+    const now = board?.now ?? new Date().toISOString();
+    const until = new Date(
+      new Date(now).getTime() + REOPEN_MINUTES * 60_000,
+    ).toISOString();
+    const ready = target === "READY";
+    const next = this.update(id, (t) => ({
+      ...t,
+      assigneeCode: owner?.code ?? t.assigneeCode,
+      assignee: owner?.name ?? t.assignee,
+      reopenable: ready,
+      reopenUntil: ready ? until : null,
+      status: target,
+      statusLabel: STATUS_LABEL[target],
+      availableActions: availableActions(target),
+      cleaningStartedAt:
+        target === "CLEANING" || ready ? (t.cleaningStartedAt ?? now) : null,
+      readyAt: ready ? now : null,
+      risk: ready
+        ? {
+            ...t.risk,
+            level: "READY",
+            label: "입실 가능",
+            projectedReadyAt: now,
+          }
+        : t.risk,
+      version: t.version + 1,
+    }));
+    if (next)
+      this.record(
+        next,
+        "STATUS_CHANGE",
+        "상태 변경",
+        current.status,
+        target,
+        reason,
+      );
     return ok(next);
   }
 

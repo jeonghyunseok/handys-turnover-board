@@ -2,7 +2,7 @@
   background: var(--color-bg);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-lg);
-
+  container-type: inline-size;
   overflow: clip;
 }
 
@@ -41,13 +41,23 @@ input.input {
   font-size: var(--text-14);
 }
 
-.table thead th {
-  position: sticky;
-  top: var(--topbar-height);
-  z-index: 2;
+@container (min-width: 1040px) {
+  .scroll {
+    overflow-x: visible;
+  }
+  .table thead th {
+    position: sticky;
+    top: var(--topbar-height);
+    z-index: 2;
+  }
+  .table .filterRow th {
+    top: calc(var(--topbar-height) + var(--head-row));
+  }
+}
+.table {
+  --head-row: 44px;
 }
 .table .filterRow th {
-  top: calc(var(--topbar-height) + 44px);
   height: 48px;
   padding: 0 var(--space-2);
   background: var(--color-bg);

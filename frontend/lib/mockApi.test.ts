@@ -112,3 +112,42 @@ test("목업 되돌리기는 완료 후 정해진 시간 안에만 된다", () =
     200,
   );
 });
+
+test("목업 상태 직접 변경은 사유가 있어야 하고 변경 기록에 남는다", () => {
+  const server = new MockServer(snapshot());
+  const board = server.handle("GET", "/api/properties/1/board").body as Board;
+  const waiting = board.turnovers.find((t) => t.status === "WAITING_CHECKOUT")!;
+  const url = `/api/turnovers/${waiting.id}/status`;
+  assert.equal(
+    server.handle("POST", url, JSON.stringify({ status: "READY" })).status,
+    400,
+  );
+  assert.equal(
+    server.handle(
+      "POST",
+      url,
+      JSON.stringify({ status: "WAITING_CHECKOUT", reason: "확인" }),
+    ).status,
+    409,
+  );
+  const done = server.handle(
+    "POST",
+    url,
+    JSON.stringify({
+      status: "READY",
+      reason: "현장 확인",
+      assigneeCode: "HK0002",
+    }),
+  );
+  assert.equal(done.status, 200);
+  const after = server.handle("GET", "/api/properties/1/board").body as Board;
+  const room = after.turnovers.find((t) => t.id === waiting.id)!;
+  assert.equal(room.status, "READY");
+  assert.equal(room.assigneeCode, "HK0002");
+  const events = server.handle("GET", "/api/properties/1/events").body as {
+    type: string;
+    note: string | null;
+  }[];
+  assert.equal(events[0]?.type, "STATUS_CHANGE");
+  assert.equal(events[0]?.note, "현장 확인");
+});

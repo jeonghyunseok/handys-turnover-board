@@ -45,6 +45,7 @@ enum class TurnoverEventType(val label: String) {
     REOPEN("청소 재개"),
     ASSIGN("담당 변경"),
     DOOR_ALERT("출입 이상"),
+    STATUS_CHANGE("상태 변경"),
     ;
 
     companion object {

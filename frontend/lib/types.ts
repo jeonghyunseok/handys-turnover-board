@@ -107,7 +107,7 @@ export interface EventItem {
   id: number;
   turnoverId: number;
   roomNumber: string;
-  type: TurnoverAction | "ASSIGN" | "DOOR_ALERT";
+  type: TurnoverAction | "ASSIGN" | "DOOR_ALERT" | "STATUS_CHANGE";
   label: string;
   fromStatus: TurnoverStatus;
   toStatus: TurnoverStatus;

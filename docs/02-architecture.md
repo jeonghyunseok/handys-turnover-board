@@ -77,6 +77,7 @@ com.handys.turnover
 | GET | `/api/properties/{id}/housekeepers` | 하우스키퍼 목록 | 하우스키퍼 |
 | GET | `/api/properties/{id}/housekeepers/{name}/tasks?date=` | 작업 순번대로 내 할 일 | 하우스키퍼 |
 | POST | `/api/turnovers/{id}/transitions` | 상태 전이 `{action, expectedVersion}`. 청소 시작은 그 지점 하우스키퍼만 | 하우스키퍼 |
+| POST | `/api/turnovers/{id}/status` | 상태 직접 변경 `{status, reason, assigneeCode?, expectedVersion}`. 순서와 상관없이 바꾸고 사유를 이력에 남김 | 매니저, 본사 |
 | GET | `/api/properties/{id}/rooms` | 객실 목록 | 스크립트 |
 | POST | `/api/reservations/import` | PMS 예약 upsert. 취소도 `status: CANCELLED` 로 같은 길 | 스크립트 |
 | POST | `/api/properties/{id}/turnovers/generate?date=` | 당일 턴오버 재생성 | 스크립트 |

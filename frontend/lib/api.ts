@@ -5,6 +5,7 @@ import type {
   Property,
   Turnover,
   TurnoverAction,
+  TurnoverStatus,
   TurnoverDetail,
 } from "./types";
 import { MOCK, asset } from "./runtime";
@@ -106,6 +107,22 @@ export const api = {
     }),
   detail: (turnoverId: number) =>
     request<TurnoverDetail>(`/api/turnovers/${turnoverId}`),
+  setStatus: (
+    turnoverId: number,
+    status: TurnoverStatus,
+    reason: string,
+    expectedVersion: number,
+    assigneeCode?: string | null,
+  ) =>
+    request<Turnover>(`/api/turnovers/${turnoverId}/status`, {
+      method: "POST",
+      body: JSON.stringify({
+        status,
+        reason,
+        expectedVersion,
+        assigneeCode: assigneeCode || undefined,
+      }),
+    }),
   assign: (
     turnoverId: number,
     assigneeCode: string | null,

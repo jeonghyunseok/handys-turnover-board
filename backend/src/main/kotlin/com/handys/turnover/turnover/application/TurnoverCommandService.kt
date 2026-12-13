@@ -67,6 +67,39 @@ class TurnoverCommandService(
     }
 
     @Transactional
+    fun setStatus(
+        turnoverId: Long,
+        target: TurnoverStatus,
+        staffCode: String?,
+        reason: String,
+        actor: String,
+        expectedVersion: Long?,
+    ): TurnoverView {
+        val turnover = turnoverRepository.findById(turnoverId).orElseThrow { NotFound("객실 준비 $turnoverId 없음") }
+        if (expectedVersion != null && expectedVersion != turnover.version) {
+            throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
+        }
+        val staff = staffCode?.let {
+            housekeeperRepository.findByPropertyIdAndCodeAndActiveTrue(turnover.propertyId, it)
+                ?: throw BadRequest("이 지점 하우스키퍼의 사번이 아닙니다: $it")
+        }
+        val now = clock.instant()
+        val deadline = if (target == TurnoverStatus.READY) planning.planFor(turnover, now).risk.deadline else null
+        val result = turnover.overrideStatus(target, now, staff?.code, deadline)
+        val who = turnover.assigneeCode?.let { code -> housekeeperRepository.findByCode(code)?.name ?: code }
+        val note = listOfNotNull(reason, who?.takeIf { target == TurnoverStatus.CLEANING }?.let { "담당 $it" }).joinToString(", ")
+        eventRepository.save(
+            TurnoverEvent(turnover.id, TurnoverEventType.STATUS_CHANGE, result.from, result.to, actor, now, EventSource.MANUAL, note.take(200)),
+        )
+        turnoverRepository.saveAndFlush(turnover)
+        if (result.from == TurnoverStatus.WAITING_CHECKOUT && target != TurnoverStatus.WAITING_CHECKOUT) {
+            turnover.predictedReadyAtCheckout = planning.planFor(turnover, now).risk.projectedReadyAt
+            turnoverRepository.saveAndFlush(turnover)
+        }
+        return planning.planFor(turnover, now).toView()
+    }
+
+    @Transactional
     fun assign(turnoverId: Long, next: String?, reason: String?, actor: String, expectedVersion: Long?): TurnoverView {
         val turnover = turnoverRepository.findById(turnoverId).orElseThrow { NotFound("객실 준비 $turnoverId 없음") }
         if (expectedVersion != null && expectedVersion != turnover.version) {

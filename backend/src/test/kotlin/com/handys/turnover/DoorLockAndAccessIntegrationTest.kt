@@ -142,6 +142,38 @@ class DoorLockAndAccessIntegrationTest {
     }
 
     @Test
+    fun `상태 직접 변경은 매니저와 본사만 하고, 사유와 함께 이력에 남는다`() {
+        val id = room301()["id"].asLong()
+        fun set(role: String, body: Map<String, Any?>) = mvc.post("/api/turnovers/$id/status") {
+            header("X-Actor-Role", role); header("X-Actor", "%EC%A7%80%EC%A0%90%20%EB%A7%A4%EB%8B%88%EC%A0%80")
+            contentType = MediaType.APPLICATION_JSON
+            content = om.writeValueAsString(body)
+        }
+        clock.set(kst("11:30"))
+        set("HOUSEKEEPER", mapOf("status" to "READY", "reason" to "확인")).andExpect { status { isForbidden() } }
+        set("MANAGER", mapOf("status" to "READY")).andExpect { status { isBadRequest() } }
+        set("MANAGER", mapOf("status" to "CLEANING", "reason" to "현장 확인")).andExpect { status { isConflict() } }
+        set("MANAGER", mapOf("status" to "READY", "reason" to "현장 확인", "assigneeCode" to "없는사번")).andExpect { status { isBadRequest() } }
+
+        set("MANAGER", mapOf("status" to "READY", "reason" to "도어락 고장, 현장 확인", "assigneeCode" to codeOf("김하늘"), "expectedVersion" to room301()["version"].asLong()))
+            .andExpect { status { isOk() } }
+        assertEquals("READY", room301()["status"].asText())
+        assertEquals("김하늘", room301()["assignee"].asText())
+        assertTrue(!room301()["readyAt"].isNull)
+
+        set("ADMIN", mapOf("status" to "DIRTY", "reason" to "재점검", "expectedVersion" to room301()["version"].asLong()))
+            .andExpect { status { isOk() } }
+        assertEquals("DIRTY", room301()["status"].asText())
+        assertTrue(room301()["readyAt"].isNull)
+        set("ADMIN", mapOf("status" to "READY", "reason" to "재점검", "expectedVersion" to 0)).andExpect { status { isConflict() } }
+
+        val events = om.readTree(mvc.get("/api/turnovers/$id") { header("X-Actor-Role", "MANAGER") }.andReturn().response.contentAsString)["events"]
+        val changes = events.filter { it["type"].asText() == "STATUS_CHANGE" }
+        assertEquals(2, changes.size)
+        assertTrue(changes.any { it["note"].asText() == "도어락 고장, 현장 확인" && it["toStatus"].asText() == "READY" }, changes.toString())
+    }
+
+    @Test
     fun `담당 변경은 매니저만 하고, 이전·새 담당과 사유가 이력에 남는다`() {
         val id = room301()["id"].asLong()
         val staff = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString)

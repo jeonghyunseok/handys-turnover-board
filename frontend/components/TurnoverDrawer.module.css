@@ -311,3 +311,38 @@
   font-size: var(--text-13);
   color: var(--color-text-3);
 }
+.choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-2);
+}
+.choice {
+  height: 40px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font: inherit;
+  font-size: var(--text-13);
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+.choice[aria-checked="true"] {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-bg);
+  font-weight: 600;
+}
+.choice:disabled {
+  color: var(--color-text-4);
+  background: var(--color-fill);
+  cursor: default;
+}
+@media (max-width: 400px) {
+  .choices {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

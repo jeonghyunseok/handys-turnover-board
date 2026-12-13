@@ -6,8 +6,8 @@ import { Skeleton } from "@/components/ui/Loading";
 import { Select } from "@/components/ui/Select";
 import { JudgeTag, STATUS_TONE, Tag } from "@/components/ui/Tag";
 import { api, ApiError } from "@/lib/api";
-import { duration, hhmm, nextAction, reason } from "@/lib/format";
-import type { EventItem, Housekeeper, TurnoverDetail } from "@/lib/types";
+import { duration, hhmm, reason } from "@/lib/format";
+import type { EventItem, Housekeeper, TurnoverDetail, TurnoverStatus } from "@/lib/types";
 import styles from "./TurnoverDrawer.module.css";
 
 const NONE = "__none__";
@@ -129,7 +129,7 @@ export function TurnoverDrawer({ id, onClose, canAssign, staff, onChanged }: Pro
                 {canAssign && t.status !== "READY" && <AssignForm key={`${t.id}-${t.version}`} detail={detail} staff={staff} onDone={changed} />}
               </Section>
 
-              {canAssign && nextAction(t) && <ManualRecord key={`m-${t.id}-${t.version}`} detail={detail} onDone={changed} />}
+              {canAssign && <StatusChange key={`s-${t.id}-${t.version}`} detail={detail} staff={staff} onDone={changed} />}
 
               <Section title={`이력 ${detail.events.length}건`}>
                 <Timeline events={detail.events} />
@@ -214,20 +214,35 @@ function AssignForm({ detail, staff, onDone }: { detail: TurnoverDetail; staff: 
   );
 }
 
-function ManualRecord({ detail, onDone }: { detail: TurnoverDetail; onDone: () => Promise<void> }) {
+const STATUSES: { value: TurnoverStatus; label: string }[] = [
+  { value: "WAITING_CHECKOUT", label: "퇴실 대기" },
+  { value: "DIRTY", label: "청소 대기" },
+  { value: "CLEANING", label: "청소 중" },
+  { value: "READY", label: "입실 가능" },
+];
+
+function withRo(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  const final = code >= 0 && code < 11172 ? code % 28 : 0;
+  return `${word}${final === 0 || final === 8 ? "로" : "으로"}`;
+}
+
+function StatusChange({ detail, staff, onDone }: { detail: TurnoverDetail; staff: Housekeeper[]; onDone: () => Promise<void> }) {
   const t = detail.turnover;
-  const next = nextAction(t)!;
-  const locked = next.action === "REOPEN" && !t.reopenable;
   const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState<TurnoverStatus>(t.status === "READY" ? "CLEANING" : "READY");
+  const [who, setWho] = useState(t.assigneeCode ?? "");
+  const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState(next.action === "REOPEN" ? "완료 오기록" : "도어락 기록 누락");
   const [msg, setMsg] = useState<string | null>(null);
+  const needsOwner = target === "CLEANING" || target === "READY";
+  const missingOwner = target === "CLEANING" && !who;
 
   async function save() {
     setBusy(true);
     setMsg(null);
     try {
-      await api.transition(t.id, next.action, t.version, why);
+      await api.setStatus(t.id, target, why.trim(), t.version, needsOwner && who !== (t.assigneeCode ?? "") ? who : null);
       await onDone();
     } catch (e) {
       setMsg((e as Error).message);
@@ -239,7 +254,7 @@ function ManualRecord({ detail, onDone }: { detail: TurnoverDetail; onDone: () =
   return (
     <section className={styles.section}>
       <button className={styles.toggle} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        수동 기록
+        상태 변경
         <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden>
           <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
         </svg>
@@ -247,14 +262,37 @@ function ManualRecord({ detail, onDone }: { detail: TurnoverDetail; onDone: () =
       <div className={`${styles.collapse} ${open ? styles.collapseOpen : ""}`}>
         <div>
           <div className={styles.form}>
+            <div className={styles.choices} role="radiogroup" aria-label="바꿀 상태">
+              {STATUSES.map((s) => (
+                <button
+                  key={s.value}
+                  role="radio"
+                  aria-checked={target === s.value}
+                  disabled={s.value === t.status}
+                  className={styles.choice}
+                  onClick={() => setTarget(s.value)}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {needsOwner && (
+              <Select
+                label="담당"
+                value={who}
+                options={[{ value: "", label: "미지정" }, ...staff.map((h) => ({ value: h.code, label: h.name, hint: h.code }))]}
+                onChange={setWho}
+                variant="field"
+              />
+            )}
             <label className={styles.field}>
               <span>사유</span>
-              <input className={styles.input} value={why} onChange={(e) => setWhy(e.target.value)} maxLength={100} />
+              <input className={styles.input} value={why} onChange={(e) => setWhy(e.target.value)} maxLength={100} placeholder="예: 도어락 기록 누락, 현장 확인" />
             </label>
-            {locked && <p className={styles.note}>완료 후 20분이 지나 되돌릴 수 없습니다. 매니저에게 요청하세요.</p>}
+            <p className={styles.note}>도어락 기록과 다를 때만 씁니다. 사유와 함께 변경 기록에 남습니다.</p>
             {msg && <p className={styles.error}>{msg}</p>}
-            <Button size="md" block busy={busy} disabled={locked} onClick={save}>
-              {next.label}으로 기록
+            <Button size="md" block busy={busy} disabled={!why.trim() || missingOwner || target === t.status} onClick={save}>
+              {withRo(STATUSES.find((s) => s.value === target)?.label ?? "")} 변경
             </Button>
           </div>
         </div>

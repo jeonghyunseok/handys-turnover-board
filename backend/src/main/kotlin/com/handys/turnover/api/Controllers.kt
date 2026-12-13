@@ -19,6 +19,7 @@ import com.handys.turnover.turnover.application.TurnoverCommandService
 import com.handys.turnover.turnover.application.TurnoverQueryService
 import com.handys.turnover.turnover.application.TurnoverView
 import com.handys.turnover.turnover.domain.TurnoverAction
+import com.handys.turnover.turnover.domain.TurnoverStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
@@ -114,6 +115,13 @@ data class AssignRequest(
     val expectedVersion: Long? = null,
 )
 
+data class StatusRequest(
+    @field:NotNull val status: TurnoverStatus?,
+    @field:NotBlank @field:Size(max = 100) val reason: String,
+    @field:Size(max = 20) val assigneeCode: String? = null,
+    val expectedVersion: Long? = null,
+)
+
 data class TransitionRequest(
     @field:NotNull val action: TurnoverAction?,
     val expectedVersion: Long? = null,
@@ -138,6 +146,21 @@ class TurnoverController(
         @Valid @RequestBody req: AssignRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
     ): TurnoverView = commands.assign(id, req.assigneeCode?.trim()?.uppercase()?.ifBlank { null }, req.reason?.stripControlChars()?.trim(), decodeActor(actor), req.expectedVersion)
+
+    @Allow(Role.ADMIN, Role.MANAGER)
+    @PostMapping("/{id}/status")
+    fun setStatus(
+        @PathVariable id: Long,
+        @Valid @RequestBody req: StatusRequest,
+        @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
+    ): TurnoverView = commands.setStatus(
+        id,
+        req.status!!,
+        req.assigneeCode?.trim()?.uppercase()?.ifBlank { null },
+        req.reason.stripControlChars().trim(),
+        decodeActor(actor),
+        req.expectedVersion,
+    )
 
     @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER, Role.HOUSEKEEPER)
     @PostMapping("/{id}/transitions")
