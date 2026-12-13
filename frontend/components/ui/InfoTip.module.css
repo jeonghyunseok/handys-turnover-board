@@ -1,0 +1,55 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.icon {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--color-text-4);
+  cursor: help;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+.icon:hover,
+.icon:focus-visible {
+  color: var(--color-ink);
+}
+.tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 60;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  max-width: 300px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-ink);
+  color: var(--color-bg);
+  font-size: var(--text-12);
+  font-weight: var(--weight-regular);
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard), transform var(--duration-base) var(--ease-out);
+}
+.tip b {
+  font-weight: var(--weight-semibold);
+}
+.left {
+  left: -8px;
+}
+.right {
+  right: -8px;
+}
+.wrap:hover .tip,
+.open .tip,
+.icon:focus-visible + .tip {
+  opacity: 1;
+  transform: none;
+}

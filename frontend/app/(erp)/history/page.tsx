@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useShell } from "@/components/shell/AppShell";
 import { ListSkeleton, Spinner } from "@/components/ui/Loading";
+import { Pagination, usePage } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { Tag } from "@/components/ui/Tag";
 import { api } from "@/lib/api";
@@ -38,6 +39,8 @@ export default function HistoryPage() {
       (actor === ALL || e.actor === actor) &&
       (source === ALL || e.sourceLabel === source),
   );
+
+  const paged = usePage(rows, 15, `${query}|${label}|${actor}|${source}`);
 
   const search = <input className={styles.input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="객실 번호" aria-label="객실 번호 검색" inputMode="numeric" />;
 
@@ -89,13 +92,14 @@ export default function HistoryPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((e) => (
+              {paged.slice.map((e) => (
                 <Row key={e.id} e={e} onOpen={() => openTurnover(e.turnoverId)} />
               ))}
             </tbody>
           </table>
         )}
         {events.data && rows.length === 0 && <p className={styles.empty}>검색 결과 없음</p>}
+        <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onChange={paged.setPage} />
       </section>
     </div>
   );

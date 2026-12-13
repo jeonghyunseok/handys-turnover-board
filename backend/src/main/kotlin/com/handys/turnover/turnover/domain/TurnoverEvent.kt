@@ -42,7 +42,9 @@ enum class TurnoverEventType(val label: String) {
     CHECK_OUT("퇴실 확인"),
     START_CLEANING("청소 시작"),
     FINISH_CLEANING("청소 완료"),
+    REOPEN("청소 재개"),
     ASSIGN("담당 변경"),
+    DOOR_ALERT("출입 이상"),
     ;
 
     companion object {

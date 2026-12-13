@@ -36,6 +36,7 @@ STATUSES = {
 
 DATETIME_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y.%m.%d %H:%M")
 
+
 @dataclass
 class ParseError:
     line: int
@@ -45,10 +46,12 @@ class ParseError:
     def __str__(self) -> str:
         return f"{self.line}행 [{self.external_id or '-'}] {self.message}"
 
+
 @dataclass
 class ParseResult:
     rows: list[dict] = field(default_factory=list)
     errors: list[ParseError] = field(default_factory=list)
+
 
 def parse_datetime(value: str, tz: tzinfo = KST) -> datetime:
     value = value.strip()
@@ -62,6 +65,7 @@ def parse_datetime(value: str, tz: tzinfo = KST) -> datetime:
         return dt if dt.tzinfo else dt.replace(tzinfo=tz)
     except ValueError:
         raise ValueError(f"시각 형식을 알 수 없음: '{value}'") from None
+
 
 def parse(text: str, tz: tzinfo = KST) -> ParseResult:
     result = ParseResult()
@@ -109,13 +113,16 @@ def parse(text: str, tz: tzinfo = KST) -> ParseResult:
         )
     return result
 
+
 MAX_FILE_BYTES = 20 * 1024 * 1024
+
 
 def parse_file(path: Path, tz: tzinfo = KST) -> ParseResult:
     size = path.stat().st_size
     if size > MAX_FILE_BYTES:
         raise ValueError(f"파일이 너무 큽니다 ({size // 1024 // 1024}MB > {MAX_FILE_BYTES // 1024 // 1024}MB)")
     return parse(path.read_text(encoding="utf-8-sig"), tz)
+
 
 def write(rows: list[dict], path: Path) -> None:
     reverse_channel = {

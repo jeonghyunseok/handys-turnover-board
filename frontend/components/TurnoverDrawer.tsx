@@ -218,7 +218,7 @@ function ManualRecord({ detail, onDone }: { detail: TurnoverDetail; onDone: () =
   const next = nextAction(t)!;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [why, setWhy] = useState("도어락 기록 누락");
+  const [why, setWhy] = useState(next.action === "REOPEN" ? "완료 오기록" : "도어락 기록 누락");
   const [msg, setMsg] = useState<string | null>(null);
 
   async function save() {

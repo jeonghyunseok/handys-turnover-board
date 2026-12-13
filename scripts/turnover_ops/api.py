@@ -9,13 +9,16 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
+
 class ApiError(RuntimeError):
     def __init__(self, status: int, detail: str):
         super().__init__(f"HTTP {status}: {detail}")
         self.status = status
         self.detail = detail
 
+
 _LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
 
 @dataclass
 class TurnoverApi:
@@ -103,10 +106,12 @@ class TurnoverApi:
     def reset(self, property_id: int) -> dict:
         return self._request("POST", f"/api/demo/properties/{property_id}/reset")
 
+
 def _iso(dt: datetime) -> str:
     if dt.tzinfo is None:
         raise ValueError("timezone-aware datetime 이 필요합니다")
     return dt.isoformat()
+
 
 def _json_default(o: Any) -> str:
     if isinstance(o, datetime):

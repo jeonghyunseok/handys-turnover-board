@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/Chip";
+import { Pagination } from "@/components/ui/Pagination";
 import { Stat } from "@/components/ui/Stat";
 import { Tag, type Tone } from "@/components/ui/Tag";
 import { useFlip } from "@/lib/motion";
@@ -144,8 +145,8 @@ export default function DesignPage() {
             label="예시"
             options={[
               { value: "ALL", label: "전체", count: 12 },
-              { value: "ACT", label: "조치 필요", count: 2 },
-              { value: "DONE", label: "준비 완료", count: 5 },
+              { value: "LATE", label: "늦음", count: 2 },
+              { value: "DONE", label: "정시 완료", count: 5 },
             ]}
             value={chip}
             onChange={setChip}
@@ -161,6 +162,9 @@ export default function DesignPage() {
           </div>
         </Block>
 
+        <Block title="페이지" note="표 아래. 현재 쪽은 검정 칸, 범위와 전체 개수 표시.">
+          <PageDemo />
+        </Block>
         <Block title="표, 정렬" note="연회색 머리, 흰 행, 호버. 머리를 누르면 정렬, 줄이 새 자리로 미끄러진다.">
           <table className={styles.table}>
             <thead>
@@ -240,4 +244,9 @@ function Block({ title, note, children }: { title: string; note?: string; childr
       {children}
     </section>
   );
+}
+
+function PageDemo() {
+  const [page, setPage] = useState(1);
+  return <Pagination page={page} pages={3} total={26} size={10} onChange={setPage} />;
 }

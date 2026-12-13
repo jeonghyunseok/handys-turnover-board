@@ -63,6 +63,10 @@ export default function ArchitecturePage() {
   return (
     <div className={styles.page}>
       <section className={`${styles.card} ${styles.problem}`}>
+        <p className={styles.goal}>
+          <span>목표</span>
+          <b>객실이 늘어도 사람을 늘리지 않는다</b>
+        </p>
         <span className={styles.eyebrow}>문제 정의</span>
         <p className={styles.statement}>
           판매된 입실 시각까지 방을 되돌려 놓을 수 있는지,
@@ -83,6 +87,7 @@ export default function ArchitecturePage() {
         </dl>
         <p className={styles.answer}>
           <b>해결 방안</b> 방마다 &lsquo;입실 가능 시각&rsquo;을 예측합니다. 매니저는 늦을 방을 미리 보고, 게스트는 이른 입실을 바로 답을 받습니다.
+          현장 입력은 도어락이, 확인 전화와 문의 응대는 예측이 대신해서 객실 수가 늘어도 사람이 하는 일은 늘지 않습니다.
         </p>
       </section>
 
@@ -197,6 +202,28 @@ export default function ArchitecturePage() {
       </div>
 
       <DataModel />
+
+      <section className={styles.card}>
+        <h2>예외 상황 대응</h2>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>상황</th>
+              <th>대응</th>
+              <th>처리</th>
+            </tr>
+          </thead>
+          <tbody>
+            {EXCEPTIONS.map(([what, how, by]) => (
+              <tr key={what}>
+                <td>{what}</td>
+                <td>{how}</td>
+                <td className={styles.muted}>{by}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
     </div>
   );
 }
@@ -246,6 +273,23 @@ function Toggle({ title, summary, points, sources }: Item) {
     </div>
   );
 }
+
+const EXCEPTIONS: [string, string, string][] = [
+  ["비품을 가지러 잠깐 나옴", "기준 시간 절반 미만 체류는 완료로 보지 않음", "자동"],
+  ["완료 후 실수로 다시 들어감", "20분 안 재입실은 청소 재개로 되돌림", "자동"],
+  ["게스트 퇴실 기록 누락", "퇴실 예정 이후 직원 입실이면 퇴실로 처리, 사유 기록", "자동"],
+  ["퇴실 예정 전 직원 입실", "상태 변경 없이 출입 이상으로 기록", "자동, 변경 기록"],
+  ["미등록 직원 코드 입실", "상태 변경 없이 출입 이상으로 기록", "자동, 변경 기록"],
+  ["배정자가 아닌 직원 입실", "청소 시작은 기록하고 배정 외 입실로 표시", "자동, 변경 기록"],
+  ["같은 출입 신호 중복 수신", "현재 상태와 맞지 않으면 무시", "자동"],
+  ["게스트 퇴실 지연", "퇴실 지연 알림, 예상 완료 재계산", "알림"],
+  ["청소가 기준의 1.5배 초과", "청소 지연 알림", "알림"],
+  ["두 매니저가 동시에 담당 변경", "나중 요청은 409, 최신 정보로 갱신", "자동"],
+  ["도어락 기록 누락, 완료 오기록", "매니저가 사유와 함께 수동 기록", "수동"],
+  ["예약 변경, 취소, 연장", "마감을 저장하지 않고 매번 계산해 즉시 반영", "자동"],
+  ["같은 객실 이중 예약", "적재 시 거절하고 사유 반환", "자동"],
+  ["AI 응답 실패, 시각 불일치", "규칙 답변으로 대체", "자동"],
+];
 
 const LOSSES: [string, string][] = [
   ["게스트", "도착해서 기다리거나 다른 방으로 옮깁니다"],
@@ -316,7 +360,8 @@ const DECISIONS: Item[] = [
       "무인 운영이라 모든 객실에 도어락이 이미 있다: 게스트 퇴장 = 퇴실, 직원 코드 입장 = 청소 시작, 직원 퇴장 = 완료",
       "기준 시간의 절반도 안 돼 나가면 비품을 가지러 나간 것으로 보고 완료로 치지 않습니다",
       "도어락이 놓친 것만 사람이 사유와 함께 수동으로 남깁니다 → 변경 기록에서 '수동 변경'만 걸러 봅니다",
-      "가정: 도어락 API로 출입 기록을 받을 수 있는지는 확인이 필요합니다",
+      "간접 근거: 핸디즈는 예약마다 출입 비밀번호를 자동 발송하고(도어락 연동 운영), Plott OS 현장 실행 모듈에 '출입'이 포함됩니다",
+      "미확인: 출입 기록(누가 언제 열었는지)까지 받는지는 공개 자료가 없어 확인이 필요합니다. 못 받으면 수동 기록으로 같은 데이터를 남깁니다",
     ],
   },
   {

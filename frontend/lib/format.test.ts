@@ -19,7 +19,7 @@ test("KST 변환", () => {
 function turnover(over: Partial<Turnover> = {}, risk: Partial<Turnover["risk"]> = {}): Turnover {
   return {
     id: 1,
-    room: { id: 1, number: "801", type: "PENTHOUSE", typeLabel: "펜트하우스", floor: 8 },
+    room: { id: 1, number: "801", type: "PENTHOUSE", typeLabel: "펜트하우스", floor: 8, cleanMinutes: 120 },
     status: "DIRTY",
     statusLabel: "청소 대기",
     assignee: null,
@@ -35,6 +35,7 @@ function turnover(over: Partial<Turnover> = {}, risk: Partial<Turnover["risk"]> 
       ...risk,
     },
     readyAt: null,
+    cleaningStartedAt: null,
     availableActions: [{ action: "START_CLEANING", label: "청소 시작" }],
     priority: 3,
     queueDelayMinutes: 0,

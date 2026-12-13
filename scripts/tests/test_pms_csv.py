@@ -5,6 +5,7 @@ from turnover_ops import KST, pms_csv, sample_data
 
 HEADER = "예약번호,지점코드,객실번호,채널,투숙객,체크인,체크아웃,상태\n"
 
+
 def test_정상_행은_UTC_오프셋이_붙은_ISO_로_변환된다():
     result = pms_csv.parse(HEADER + "HX-1,GANGNAM,301,에어비앤비,홍길동,2026-12-13 15:00,2026-12-14 11:00,확정\n")
     assert result.errors == []
@@ -13,11 +14,13 @@ def test_정상_행은_UTC_오프셋이_붙은_ISO_로_변환된다():
     assert row["status"] == "CONFIRMED"
     assert datetime.fromisoformat(row["checkOutAt"]).astimezone(UTC).hour == 2
 
+
 def test_엑셀_BOM_과_다양한_날짜_형식을_허용한다():
     text = "﻿" + HEADER + "HX-1,GANGNAM,301,Agoda,홍길동,2026/12/13 15:00,2026.12.14 11:00,confirmed\n"
     result = pms_csv.parse(text)
     assert result.errors == []
     assert result.rows[0]["channel"] == "AGODA"
+
 
 def test_잘못된_행만_골라내고_나머지는_적재한다():
     text = (
@@ -41,10 +44,12 @@ def test_잘못된_행만_골라내고_나머지는_적재한다():
     assert "중복" in result.errors[1].message
     assert "2행" in result.errors[1].message
 
+
 def test_필수_헤더가_없으면_전체를_거절한다():
     result = pms_csv.parse("id,room\n1,301\n")
     assert result.rows == []
     assert "필수 헤더 누락" in result.errors[0].message
+
 
 def test_샘플_데이터를_CSV_로_썼다가_다시_읽어도_같다(tmp_path):
     rooms = [{"number": f"{f}0{n}", "type": "STUDIO"} for f in range(3, 6) for n in range(1, 5)]
@@ -57,6 +62,7 @@ def test_샘플_데이터를_CSV_로_썼다가_다시_읽어도_같다(tmp_path)
     assert [datetime.fromisoformat(r["checkInAt"]) for r in parsed.rows] == [
         datetime.fromisoformat(r["checkInAt"]) for r in rows
     ]
+
 
 def test_샘플_데이터는_seed_가_같으면_같고_객실별로_겹치지_않는다():
     rooms = [

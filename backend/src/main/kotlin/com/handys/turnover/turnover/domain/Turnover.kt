@@ -78,6 +78,10 @@ class Turnover(
                 readyAt = at
                 deadlineAtReady = deadline
             }
+            TurnoverAction.REOPEN -> {
+                readyAt = null
+                deadlineAtReady = null
+            }
         }
         status = action.to
         return TransitionResult(from = from, to = status, action = action, at = at)

@@ -2,31 +2,35 @@
 
 import { useMemo, useState } from "react";
 import { useShell } from "@/components/shell/AppShell";
+import { InfoTip } from "@/components/ui/InfoTip";
+import { Pagination, usePage } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
-import { JudgeTag, STATUS_TONE, Tag } from "@/components/ui/Tag";
+import { JUDGE_ORDER, JudgeTag, STATUS_TONE, Tag, judge } from "@/components/ui/Tag";
 import { duration, hhmm, reason } from "@/lib/format";
 import { useChanged, useFlip } from "@/lib/motion";
 import type { Turnover, TurnoverStatus } from "@/lib/types";
 import styles from "./RoomTable.module.css";
 
-type Filter = "ALL" | "ACT" | "TIGHT" | "OK" | "DONE";
 type SortKey = "risk" | "room" | "nextCheckIn" | "projected" | "slack" | "priority";
 
-const FILTERS: { value: Filter; label: string; match: (t: Turnover) => boolean }[] = [
-  { value: "ALL", label: "전체", match: () => true },
-  { value: "ACT", label: "조치 필요", match: (t) => t.risk.level === "CRITICAL" || t.risk.level === "BREACHED" },
-  { value: "TIGHT", label: "빠듯함", match: (t) => t.risk.level === "AT_RISK" },
-  { value: "OK", label: "여유", match: (t) => t.risk.level === "ON_TRACK" || t.risk.level === "NO_DEADLINE" },
-  { value: "DONE", label: "준비 완료", match: (t) => t.status === "READY" },
+const JUDGE_TIP = [
+  "늦음: 예상 완료가 준비 마감보다 늦음 (여유 음수)",
+  "마감 지남: 준비 마감이 지났는데 아직 입실 불가",
+  "빠듯함: 여유 60분 이하",
+  "여유: 여유 60분 초과",
+  "다음 예약 없음: 오늘 들어올 예약이 없어 마감 없음",
+  "정시 완료, 늦게 완료: 준비 끝난 객실이 마감 전후 중 언제 끝났는지",
 ];
 
-const STATUSES: { value: TurnoverStatus | "ALL"; label: string }[] = [
-  { value: "ALL", label: "전체" },
-  { value: "WAITING_CHECKOUT", label: "퇴실 대기" },
-  { value: "DIRTY", label: "청소 대기" },
-  { value: "CLEANING", label: "청소 중" },
-  { value: "READY", label: "입실 가능" },
+const SLACK_TIP = [
+  "여유 = 준비 마감 − 예상 완료",
+  "준비 마감: 다음 입실 − 15분",
+  "예상 완료: 퇴실(지났으면 지금) + 인력 대기 + 청소 기준 시간",
+  "청소 기준: 스튜디오 40분, 더블 50분, 패밀리 80분, 펜트하우스 120분",
+  "음수면 늦음, 60분 이하면 빠듯함",
 ];
+
+const STATUS_ORDER: TurnoverStatus[] = ["WAITING_CHECKOUT", "DIRTY", "CLEANING", "READY"];
 
 const time = (iso: string | null) => (iso ? new Date(iso).getTime() : Number.POSITIVE_INFINITY);
 
@@ -45,16 +49,15 @@ function matchOwner(t: Turnover, owner: string) {
 }
 
 export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: string }) {
-  const [filter, setFilter] = useState<Filter>("ALL");
+  const [filter, setFilter] = useState<string>("ALL");
   const [status, setStatus] = useState<TurnoverStatus | "ALL">("ALL");
   const [query, setQuery] = useState("");
   const [owner, setOwner] = useState<string>("ALL");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "risk", dir: 1 });
 
   const rows = useMemo(() => {
-    const f = FILTERS.find((x) => x.value === filter)!;
     const q = query.trim();
-    const list = turnovers.filter((t) => f.match(t) && (status === "ALL" || t.status === status) && matchOwner(t, owner) && (!q || t.room.number.includes(q)));
+    const list = turnovers.filter((t) => (filter === "ALL" || judge(t).label === filter) && (status === "ALL" || t.status === status) && matchOwner(t, owner) && (!q || t.room.number.includes(q)));
     if (sort.key === "risk") return sort.dir === 1 ? list : [...list].reverse();
     const get = SORTERS[sort.key];
     return [...list].sort((a, b) => {
@@ -64,20 +67,35 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
     });
   }, [turnovers, filter, status, owner, query, sort]);
 
-  const judgeOptions = FILTERS.map((f) => ({ value: f.value, label: f.value === "ALL" ? "전체" : f.label, hint: `${turnovers.filter(f.match).length}` }));
+  const judgeCounts = new Map<string, number>();
+  turnovers.forEach((t) => judgeCounts.set(judge(t).label, (judgeCounts.get(judge(t).label) ?? 0) + 1));
+  const judgeOptions = [
+    { value: "ALL", label: "전체", hint: `${turnovers.length}` },
+    ...[...judgeCounts.keys()]
+      .sort((a, b) => JUDGE_ORDER.indexOf(a) - JUDGE_ORDER.indexOf(b))
+      .map((l) => ({ value: l, label: l, hint: `${judgeCounts.get(l)}` })),
+  ];
+  const statusOptions: { value: TurnoverStatus | "ALL"; label: string }[] = [
+    { value: "ALL", label: "전체" },
+    ...STATUS_ORDER.filter((st) => turnovers.some((t) => t.status === st)).map((st) => ({
+      value: st,
+      label: turnovers.find((t) => t.status === st)!.statusLabel,
+    })),
+  ];
   const owners = [...new Set(turnovers.map((t) => t.assignee).filter((a): a is string => !!a))].sort();
   const ownerOptions = [{ value: "ALL", label: "전체" }, { value: "NONE", label: "미배정" }, ...owners.map((o) => ({ value: o, label: o }))];
   const search = <input className={styles.input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="객실 번호" aria-label="객실 번호 검색" inputMode="numeric" />;
 
-  const ref = useFlip<HTMLTableElement>([rows.map((t) => t.id).join(",")]);
-  const cardsRef = useFlip<HTMLUListElement>([rows.map((t) => t.id).join(",")]);
+  const paged = usePage(rows, 10, `${filter}|${status}|${owner}|${query}|${sort.key}|${sort.dir}`);
+  const ref = useFlip<HTMLTableElement>([paged.slice.map((t) => t.id).join(",")]);
+  const cardsRef = useFlip<HTMLUListElement>([paged.slice.map((t) => t.id).join(",")]);
   const { openTurnover } = useShell();
 
   function toggle(key: SortKey) {
     setSort((s) => (s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 }));
   }
 
-  const Th = ({ k, children, num }: { k?: SortKey; children: string; num?: boolean }) => {
+  const Th = ({ k, children, num, tip }: { k?: SortKey; children: string; num?: boolean; tip?: string[] }) => {
     const active = k && sort.key === k;
     return (
       <th className={num ? styles.num : undefined} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
@@ -92,6 +110,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
         ) : (
           children
         )}
+        {tip && <InfoTip label={`${children} 기준`} lines={tip} align={k === "slack" ? "right" : "left"} />}
       </th>
     );
   };
@@ -101,7 +120,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
       <div className={styles.mobileFilters}>
         {search}
         <Select label="판단" value={filter} options={judgeOptions} onChange={setFilter} />
-        <Select label="현장 상태" value={status} options={STATUSES} onChange={setStatus} align="right" />
+        <Select label="현장 상태" value={status} options={statusOptions} onChange={setStatus} align="right" />
       </div>
 
       <div className={styles.scroll}>
@@ -114,7 +133,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
           <thead>
             <tr>
               <Th k="room">객실</Th>
-              <Th k="risk">판단</Th>
+              <Th k="risk" tip={JUDGE_TIP}>판단</Th>
               <th>현장 상태</th>
               <Th k="nextCheckIn" num>
                 다음 입실
@@ -122,7 +141,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
               <Th k="projected" num>
                 입실 가능 (예상)
               </Th>
-              <Th k="slack" num>
+              <Th k="slack" num tip={SLACK_TIP}>
                 여유
               </Th>
               <Th k="priority" num>
@@ -136,7 +155,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
                 <Select variant="cell" label="판단" value={filter} options={judgeOptions} onChange={setFilter} />
               </th>
               <th>
-                <Select variant="cell" label="현장 상태" value={status} options={STATUSES} onChange={setStatus} />
+                <Select variant="cell" label="현장 상태" value={status} options={statusOptions} onChange={setStatus} />
               </th>
               <th colSpan={4} />
               <th>
@@ -144,13 +163,13 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
               </th>
             </tr>
           </thead>
-          {rows.map((t) => (
+          {paged.slice.map((t) => (
             <Row key={t.id} t={t} now={now} onOpen={() => openTurnover(t.id)} />
           ))}
         </table>
       </div>
       <ul ref={cardsRef} className={styles.cards}>
-        {rows.map((t) => (
+        {paged.slice.map((t) => (
           <li key={t.id} data-flip-key={t.id}>
             <button className={styles.cardRow} onClick={() => openTurnover(t.id)}>
               <span className={styles.cardTop}>
@@ -177,6 +196,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
         ))}
       </ul>
       {rows.length === 0 && <p className={styles.empty}>검색 결과 없음</p>}
+      <Pagination page={paged.page} pages={paged.pages} total={paged.total} size={paged.size} onChange={paged.setPage} />
     </section>
   );
 }

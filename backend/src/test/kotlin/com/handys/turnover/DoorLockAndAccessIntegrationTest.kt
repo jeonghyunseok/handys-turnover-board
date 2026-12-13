@@ -92,6 +92,40 @@ class DoorLockAndAccessIntegrationTest {
     }
 
     @Test
+    fun `현장 실수와 예외는 상태를 바꾸지 않거나 이유를 남긴다`() {
+        clock.set(kst("10:30")); assertTrue(door("STAFF_ENTER", "김하늘")["ignored"].asText().contains("전 직원 입실"))
+        assertEquals("WAITING_CHECKOUT", room301()["status"].asText())
+
+        clock.set(kst("11:20")); assertTrue(door("STAFF_ENTER", "모르는사람")["ignored"].asText().contains("미등록"))
+        assertEquals("WAITING_CHECKOUT", room301()["status"].asText())
+
+        clock.set(kst("11:25")); assertEquals("START_CLEANING", door("STAFF_ENTER", "김하늘")["applied"].asText())
+        assertEquals("CLEANING", room301()["status"].asText())
+
+        val id = room301()["id"].asLong()
+        val events = om.readTree(mvc.get("/api/turnovers/$id") { header("X-Actor-Role", "MANAGER") }.andReturn().response.contentAsString)["events"]
+        val notes = events.map { "${it["type"].asText()}:${it["note"].asText()}" }
+        assertTrue(notes.any { it.startsWith("CHECK_OUT:게스트 퇴실 기록 없음") }, notes.toString())
+        assertEquals(2, events.count { it["type"].asText() == "DOOR_ALERT" })
+    }
+
+    @Test
+    fun `완료 직후 다시 들어가면 청소 재개, 20분이 지나면 바꾸지 않는다`() {
+        clock.set(kst("11:05")); door("GUEST_EXIT")
+        clock.set(kst("11:10")); door("STAFF_ENTER", "김하늘")
+        clock.set(kst("11:50")); door("STAFF_EXIT", "김하늘")
+        assertEquals("READY", room301()["status"].asText())
+
+        clock.set(kst("11:55")); assertEquals("REOPEN", door("STAFF_ENTER", "김하늘")["applied"].asText())
+        assertEquals("CLEANING", room301()["status"].asText())
+        assertTrue(room301()["readyAt"].isNull)
+
+        clock.set(kst("12:00")); assertEquals("FINISH_CLEANING", door("STAFF_EXIT", "김하늘")["applied"].asText())
+        clock.set(kst("12:30")); assertTrue(door("STAFF_ENTER", "김하늘")["applied"].isNull)
+        assertEquals("READY", room301()["status"].asText())
+    }
+
+    @Test
     fun `담당 변경은 매니저만 하고, 이전·새 담당과 사유가 이력에 남는다`() {
         val id = room301()["id"].asLong()
         val staff = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString).map { it["name"].asText() }

@@ -1,6 +1,6 @@
 export type RiskLevel = "BREACHED" | "CRITICAL" | "AT_RISK" | "ON_TRACK" | "NO_DEADLINE" | "READY";
 export type TurnoverStatus = "WAITING_CHECKOUT" | "DIRTY" | "CLEANING" | "READY";
-export type TurnoverAction = "CHECK_OUT" | "START_CLEANING" | "FINISH_CLEANING";
+export type TurnoverAction = "CHECK_OUT" | "START_CLEANING" | "FINISH_CLEANING" | "REOPEN";
 
 export interface Property {
   id: number;
@@ -29,7 +29,7 @@ export interface Risk {
 
 export interface Turnover {
   id: number;
-  room: { id: number; number: string; type: string; typeLabel: string; floor: number };
+  room: { id: number; number: string; type: string; typeLabel: string; floor: number; cleanMinutes: number };
   status: TurnoverStatus;
   statusLabel: string;
   assignee: string | null;
@@ -38,6 +38,7 @@ export interface Turnover {
   nextCheckInAt: string | null;
   risk: Risk;
   readyAt: string | null;
+  cleaningStartedAt: string | null;
   availableActions: { action: TurnoverAction; label: string }[];
 
   priority: number | null;
@@ -100,7 +101,7 @@ export interface EventItem {
   id: number;
   turnoverId: number;
   roomNumber: string;
-  type: TurnoverAction | "ASSIGN";
+  type: TurnoverAction | "ASSIGN" | "DOOR_ALERT";
   label: string;
   fromStatus: TurnoverStatus;
   toStatus: TurnoverStatus;

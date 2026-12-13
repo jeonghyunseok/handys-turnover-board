@@ -11,11 +11,14 @@ from .api import ApiError, TurnoverApi
 from .safety import terminal
 from .simulate import STRATEGIES, DaySimulation
 
+
 def _api(args) -> TurnoverApi:
     return TurnoverApi(base_url=args.api)
 
+
 def _today() -> date:
     return datetime.now(KST).date()
+
 
 def cmd_sample(args) -> int:
     api = _api(args)
@@ -25,6 +28,7 @@ def cmd_sample(args) -> int:
     pms_csv.write(rows, Path(args.out))
     print(f"{len(rows)}건 → {args.out}")
     return 0
+
 
 def cmd_load(args) -> int:
     parsed = pms_csv.parse_file(Path(args.csv))
@@ -45,6 +49,7 @@ def cmd_load(args) -> int:
         print(f"  ✗ {terminal(r['externalId'])}: {terminal(r['reason'])}", file=sys.stderr)
     return 0 if not (parsed.errors or result["rejected"]) else 2
 
+
 def _seed_day(api: TurnoverApi, code: str, day: date, seed: int, *, quiet: bool = False) -> dict:
     prop = api.property_by_code(code)
     api.reset(prop["id"])
@@ -53,6 +58,7 @@ def _seed_day(api: TurnoverApi, code: str, day: date, seed: int, *, quiet: bool 
     if not quiet:
         print(f"예약 적재: {result['created']}건 (거절 {len(result['rejected'])})")
     return prop
+
 
 def cmd_simulate(args) -> int:
     api = _api(args)
@@ -67,9 +73,11 @@ def cmd_simulate(args) -> int:
         housekeepers=args.housekeepers,
         end=args.until,
         verbose=not args.quiet,
+        mistakes=args.mistakes,
     )
     sim.run()
     return 0
+
 
 def _parse_seeds(spec: str | None, default: int) -> list[int]:
     if not spec:
@@ -78,6 +86,7 @@ def _parse_seeds(spec: str | None, default: int) -> list[int]:
         a, b = map(int, spec.split("-"))
         return list(range(a, b + 1))
     return [int(x) for x in spec.split(",")]
+
 
 def cmd_compare(args) -> int:
     api = _api(args)
@@ -124,6 +133,7 @@ def cmd_compare(args) -> int:
     print("\n※ 마지막 실행(board) 결과가 보드에 남아 있습니다.")
     return 0
 
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="turnover-ops", description="턴오버 보드 운영 자동화")
     parser.add_argument("--api", default=os.environ.get("TURNOVER_API_URL", "http://localhost:8080"))
@@ -152,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--keep", action="store_true", help="초기화·샘플 적재 없이 현재 데이터로 실행")
     p.add_argument("--until", default="17:00", help="이 시각(HH:MM)에서 멈춤. 화면 데모용으로 하루 중간에 세울 때 사용")
     p.add_argument("--quiet", action="store_true")
+    p.add_argument("--mistakes", action="store_true", help="현장 실수와 출입 예외를 섞어 재생")
     p.set_defaults(func=cmd_simulate)
 
     p = sub.add_parser("compare", help="객실 번호순 vs 보드 작업 순번 비교 (데모 모드 필요)")
@@ -170,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as e:
         print(f"연결 실패({args.api}): {e}", file=sys.stderr)
         return 1
+
 
 if __name__ == "__main__":
     sys.exit(main())

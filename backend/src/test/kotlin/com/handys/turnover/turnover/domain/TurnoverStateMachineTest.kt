@@ -50,8 +50,8 @@ class TurnoverStateMachineTest {
     }
 
     @ParameterizedTest
-    @EnumSource(TurnoverAction::class)
-    fun `입실 가능 이후에는 어떤 전이도 허용하지 않는다`(action: TurnoverAction) {
+    @EnumSource(TurnoverAction::class, names = ["REOPEN"], mode = EnumSource.Mode.EXCLUDE)
+    fun `입실 가능 이후에는 청소 재개 말고 어떤 전이도 허용하지 않는다`(action: TurnoverAction) {
         val t = turnover().run(TurnoverAction.CHECK_OUT, TurnoverAction.START_CLEANING, TurnoverAction.FINISH_CLEANING)
         assertFailsWith<DomainRuleViolation> { t.apply(action, t0, "김하늘") }
     }
@@ -61,6 +61,14 @@ class TurnoverStateMachineTest {
         assertEquals(listOf(TurnoverAction.CHECK_OUT), TurnoverAction.availableFor(TurnoverStatus.WAITING_CHECKOUT))
         assertEquals(listOf(TurnoverAction.START_CLEANING), TurnoverAction.availableFor(TurnoverStatus.DIRTY))
         assertEquals(listOf(TurnoverAction.FINISH_CLEANING), TurnoverAction.availableFor(TurnoverStatus.CLEANING))
-        assertTrue(TurnoverAction.availableFor(TurnoverStatus.READY).isEmpty())
+        assertEquals(listOf(TurnoverAction.REOPEN), TurnoverAction.availableFor(TurnoverStatus.READY))
+    }
+
+    @Test
+    fun `청소 재개는 입실 가능 시각을 지우고 청소 중으로 돌린다`() {
+        val t = turnover().run(TurnoverAction.CHECK_OUT, TurnoverAction.START_CLEANING, TurnoverAction.FINISH_CLEANING)
+        t.apply(TurnoverAction.REOPEN, t0, "김하늘")
+        assertEquals(TurnoverStatus.CLEANING, t.status)
+        assertEquals(null, t.readyAt)
     }
 }

@@ -14,6 +14,7 @@ enum class TurnoverAction(val label: String, val from: TurnoverStatus, val to: T
     CHECK_OUT("퇴실 확인", TurnoverStatus.WAITING_CHECKOUT, TurnoverStatus.DIRTY),
     START_CLEANING("청소 시작", TurnoverStatus.DIRTY, TurnoverStatus.CLEANING),
     FINISH_CLEANING("청소 완료", TurnoverStatus.CLEANING, TurnoverStatus.READY),
+    REOPEN("청소 재개", TurnoverStatus.READY, TurnoverStatus.CLEANING),
     ;
 
     fun canApplyTo(status: TurnoverStatus): Boolean = status == from

@@ -11,10 +11,15 @@ STRATEGIES = ("naive", "board")
 
 STANDARD_CLEAN_MINUTES = {"STUDIO": 40, "DOUBLE": 50, "FAMILY": 80, "PENTHOUSE": 120}
 
+
 @dataclass
 class GuestBehavior:
     checkout_offset_min: int
     clean_factor: float
+    missed_exit: bool = False
+    supply_run: bool = False
+    reopen: bool = False
+
 
 @dataclass
 class Housekeeper:
@@ -22,6 +27,9 @@ class Housekeeper:
     turnover_id: int | None = None
     finish_at: datetime | None = None
     room_id: int | None = None
+    supply_at: datetime | None = None
+    room_number: str = ""
+
 
 @dataclass
 class SimulationResult:
@@ -35,10 +43,21 @@ class SimulationResult:
     def rate(self) -> float | None:
         return self.on_time / self.decided if self.decided else None
 
-def behavior_for(room: str, day: date, seed: int) -> GuestBehavior:
+
+def behavior_for(room: str, day: date, seed: int, *, mistakes: bool = False) -> GuestBehavior:
     rng = random.Random(f"{seed}:{day}:{room}")
     offset = rng.choices([-40, -20, -10, 0, 0, 10, 25, 45], weights=[5, 10, 15, 30, 20, 10, 6, 4])[0]
-    return GuestBehavior(checkout_offset_min=offset, clean_factor=round(rng.uniform(0.85, 1.35), 2))
+    factor = round(rng.uniform(0.85, 1.35), 2)
+    if not mistakes:
+        return GuestBehavior(checkout_offset_min=offset, clean_factor=factor)
+    return GuestBehavior(
+        checkout_offset_min=offset,
+        clean_factor=factor,
+        missed_exit=rng.random() < 0.1,
+        supply_run=rng.random() < 0.2,
+        reopen=rng.random() < 0.1,
+    )
+
 
 class DaySimulation:
     def __init__(
@@ -54,6 +73,7 @@ class DaySimulation:
         end: str = "17:00",
         housekeepers: int | None = None,
         verbose: bool = True,
+        mistakes: bool = False,
     ):
         if strategy not in STRATEGIES:
             raise ValueError(f"strategy 는 {' | '.join(STRATEGIES)}")
@@ -69,6 +89,8 @@ class DaySimulation:
         names = [h["name"] for h in api.housekeepers(self.property["id"])]
         self.staff = [Housekeeper(n) for n in names[: housekeepers or len(names)]]
         self.log: list[str] = []
+        self.mistakes = mistakes
+        self.reopens: list[tuple[datetime, str, int, str, str]] = []
 
     def _at(self, hhmm: str) -> datetime:
         h, m = map(int, hhmm.split(":"))
@@ -84,7 +106,7 @@ class DaySimulation:
         return self.api.board(self.property["id"], self.day)
 
     def _behavior(self, t: dict) -> GuestBehavior:
-        return behavior_for(t["room"]["number"], self.day, self.seed)
+        return behavior_for(t["room"]["number"], self.day, self.seed, mistakes=self.mistakes)
 
     def run(self) -> SimulationResult:
         now = self.start
@@ -123,6 +145,8 @@ class DaySimulation:
                 continue
             b = self._behavior(t)
             if now >= datetime.fromisoformat(t["checkOutAt"]) + timedelta(minutes=b.checkout_offset_min):
+                if b.missed_exit:
+                    continue
                 self.api.door_event(t["room"]["id"], "GUEST_EXIT")
                 self._say(
                     now, f"{t['room']['number']} 퇴실" + (" (예정보다 늦음)" if b.checkout_offset_min > 0 else "")
@@ -130,15 +154,39 @@ class DaySimulation:
 
     def _finish_cleaning(self, now: datetime) -> None:
         for hk in self.staff:
+            if hk.supply_at and now >= hk.supply_at and hk.room_id is not None:
+                out = self.api.door_event(hk.room_id, "STAFF_EXIT", hk.name)
+                self.api.door_event(hk.room_id, "STAFF_ENTER", hk.name)
+                self._say(now, f"{hk.name}: 비품 가지러 잠깐 나감 → {out.get('ignored') or out.get('applied')}")
+                hk.supply_at = None
             if hk.turnover_id is not None and hk.finish_at and now >= hk.finish_at:
                 self.api.door_event(hk.room_id, "STAFF_EXIT", hk.name)
+                if self.mistakes and behavior_for(hk.room_number, self.day, self.seed, mistakes=True).reopen:
+                    self.reopens.append((now + self.step, "STAFF_ENTER", hk.room_id, hk.name, hk.room_number))
+                    self.reopens.append((now + self.step * 2, "STAFF_EXIT", hk.room_id, hk.name, hk.room_number))
                 hk.turnover_id = hk.finish_at = hk.room_id = None
+        for item in [r for r in self.reopens if now >= r[0]]:
+            _, kind, room_id, name, number = item
+            out = self.api.door_event(room_id, kind, name)
+            what = "완료 후 다시 들어감" if kind == "STAFF_ENTER" else "다시 나옴"
+            self._say(now, f"{name}: {number} {what} → {out.get('applied') or out.get('ignored')}")
+            self.reopens.remove(item)
 
     def _start_cleaning(self, now: datetime) -> None:
         idle = [hk for hk in self.staff if hk.turnover_id is None]
         if not idle:
             return
-        candidates = [t for t in self._board()["turnovers"] if t["status"] == "DIRTY"]
+        candidates = [
+            t
+            for t in self._board()["turnovers"]
+            if t["status"] == "DIRTY"
+            or (
+                t["status"] == "WAITING_CHECKOUT"
+                and self._behavior(t).missed_exit
+                and now
+                >= datetime.fromisoformat(t["checkOutAt"]) + timedelta(minutes=self._behavior(t).checkout_offset_min)
+            )
+        ]
         if self.strategy == "naive":
             candidates.sort(key=lambda t: t["room"]["number"])
         else:
@@ -147,11 +195,19 @@ class DaySimulation:
         for hk, t in zip(idle, candidates, strict=False):
             minutes = round(STANDARD_CLEAN_MINUTES[t["room"]["type"]] * self._behavior(t).clean_factor)
             try:
-                self.api.door_event(t["room"]["id"], "STAFF_ENTER", hk.name)
+                out = self.api.door_event(t["room"]["id"], "STAFF_ENTER", hk.name)
+                if out.get("ignored"):
+                    self._say(now, f"{hk.name}: {t['room']['number']} 입실 → {out['ignored']}")
+                    continue
+                if t["status"] == "WAITING_CHECKOUT":
+                    self._say(now, f"{t['room']['number']} 게스트 퇴실 기록 누락 → 직원 입실로 퇴실 처리")
             except ApiError as e:
                 self._say(now, f"{hk.name}: {t['room']['number']} 시작 실패 ({e.detail})")
                 continue
             hk.turnover_id, hk.finish_at, hk.room_id = t["id"], now + timedelta(minutes=minutes), t["room"]["id"]
+            hk.room_number = t["room"]["number"]
+            if self._behavior(t).supply_run:
+                hk.supply_at = now + timedelta(minutes=10)
             slack = t["risk"]["slackMinutes"]
             hint = f" · 여유 {slack}분" if slack is not None else ""
             if self.strategy == "board" and t["priority"]:

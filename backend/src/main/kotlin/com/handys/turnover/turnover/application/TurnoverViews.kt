@@ -7,9 +7,9 @@ import com.handys.turnover.turnover.domain.Turnover
 import com.handys.turnover.turnover.domain.TurnoverAction
 import java.time.Instant
 
-data class RoomView(val id: Long, val number: String, val type: String, val typeLabel: String, val floor: Int) {
+data class RoomView(val id: Long, val number: String, val type: String, val typeLabel: String, val floor: Int, val cleanMinutes: Long) {
     companion object {
-        fun of(room: Room) = RoomView(room.id, room.number, room.roomType.name, room.roomType.label, room.floor)
+        fun of(room: Room) = RoomView(room.id, room.number, room.roomType.name, room.roomType.label, room.floor, room.roomType.defaultCleanMinutes)
     }
 }
 
@@ -48,6 +48,7 @@ data class TurnoverView(
     val nextCheckInAt: Instant?,
     val risk: RiskView,
     val readyAt: Instant?,
+    val cleaningStartedAt: Instant?,
     val availableActions: List<ActionView>,
 
     val priority: Int?,
@@ -68,6 +69,7 @@ data class TurnoverView(
             nextCheckInAt = inbound?.checkInAt,
             risk = RiskView.of(risk),
             readyAt = t.readyAt,
+            cleaningStartedAt = t.cleaningStartedAt,
             availableActions = TurnoverAction.availableFor(t.status).map { ActionView(it.name, it.label) },
             priority = plan.priority,
             queueDelayMinutes = plan.queueDelay.toMinutes(),

@@ -31,5 +31,6 @@ ignore = ["PLR2004"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "PLC2401"]
-"turnover_ops/simulate.py" = ["S311"]
+"turnover_ops/simulate.py" = ["S311", "PLR0913"]
+"turnover_ops/api.py" = ["S310"]
 "turnover_ops/sample_data.py" = ["S311"]

@@ -135,6 +135,9 @@
   min-width: 0;
 }
 .statLabel {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   font-size: var(--text-13);
   font-weight: var(--weight-bold);
   color: var(--color-text-3);

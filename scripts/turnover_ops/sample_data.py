@@ -26,15 +26,19 @@ GIVEN = [
 ]
 CHANNEL_WEIGHTS = [("AIRBNB", 40), ("AGODA", 20), ("BOOKING", 15), ("YANOLJA", 15), ("DIRECT", 10)]
 
+
 def _at(day: date, hhmm: str) -> datetime:
     h, m = map(int, hhmm.split(":"))
     return datetime.combine(day, time(h, m), KST)
 
+
 def _guest(rng: random.Random) -> str:
     return rng.choice(SURNAMES) + rng.choice(GIVEN)
 
+
 def _channel(rng: random.Random) -> str:
     return rng.choices([c for c, _ in CHANNEL_WEIGHTS], weights=[w for _, w in CHANNEL_WEIGHTS])[0]
+
 
 def generate_day(property_code: str, rooms: list[dict], day: date, seed: int = 7, prefix: str = "PMS") -> list[dict]:
     rng = random.Random(f"{seed}:{property_code}:{day}")

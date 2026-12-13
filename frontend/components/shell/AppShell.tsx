@@ -172,6 +172,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Icon name="menu" />
             </button>
             <h1 className={styles.title}>{current}</h1>
+            {PURPOSE[current] && <span className={styles.purpose}>{PURPOSE[current]}</span>}
 
             <div className={styles.tools}>
               {role !== "GUEST" && properties.length > 0 && (
@@ -234,12 +235,24 @@ function Popover({ label, icon, badge, children }: { label: string; icon: ReactN
   );
 }
 
+const PURPOSE: Record<string, string> = {
+  "객실 준비 현황": "입실 시각까지 못 끝낼 객실을 미리 찾아 조치",
+  "청소 작업": "치울 순서, 상태는 도어락이 자동 기록",
+  "변경 기록": "누가 언제 무엇을 바꿨는지",
+  "이른 입실 문의": "게스트에게 일찍 들어올 수 있는 시각 안내",
+  "서비스 구조": "문제 정의, 근거, 시스템과 데이터 설계",
+  "디자인 시스템": "화면에 쓰는 색, 글자, 컴포넌트",
+  "API 문서": "백엔드 API를 직접 호출",
+};
+
 function Alerts({ board, onOpen }: { board: Board | null; onOpen: (id: number) => void }) {
   const items: { key: string; tone: "danger" | "warn"; tag: string; text: string; href: string; id?: number }[] = [];
   for (const t of board?.turnovers ?? []) {
     if (t.risk.level === "BREACHED") items.push({ key: `b${t.id}`, tone: "danger", tag: "마감 지남", text: `${t.room.number}호 마감 ${hhmm(t.risk.deadline)}이 지났습니다`, href: "/board", id: t.id });
     else if (t.risk.level === "CRITICAL")
       items.push({ key: `c${t.id}`, tone: "danger", tag: "늦음", text: `${t.room.number}호 ${duration(-(t.risk.slackMinutes ?? 0))} 늦을 예정 (예상 ${hhmm(t.risk.projectedReadyAt)})`, href: "/board", id: t.id });
+    else if (t.status === "CLEANING" && t.cleaningStartedAt && board && (new Date(board.now).getTime() - new Date(t.cleaningStartedAt).getTime()) / 60000 > t.room.cleanMinutes * 1.5)
+      items.push({ key: `l${t.id}`, tone: "warn", tag: "청소 지연", text: `${t.room.number}호 청소 ${Math.round((new Date(board.now).getTime() - new Date(t.cleaningStartedAt).getTime()) / 60000)}분째 (기준 ${t.room.cleanMinutes}분)`, href: "/board", id: t.id });
     else if (t.risk.checkoutOverdue) items.push({ key: `o${t.id}`, tone: "warn", tag: "퇴실 지연", text: `${t.room.number}호 퇴실 예정 ${hhmm(t.checkOutAt)} 지남`, href: "/board", id: t.id });
   }
   const handoff = board?.summary.inquiriesHandoff ?? 0;

@@ -24,12 +24,19 @@ export const STATUS_TONE: Record<TurnoverStatus, Tone> = {
   READY: "success",
 };
 
-export function JudgeTag({ t }: { t: Turnover }) {
+export const JUDGE_ORDER = ["마감 지남", "늦음", "빠듯함", "여유", "다음 예약 없음", "늦게 완료", "정시 완료"];
+
+export function judge(t: Turnover): { label: string; tone: Tone } {
   if (t.status === "READY") {
     const late = t.risk.deadline && t.readyAt && new Date(t.readyAt) > new Date(t.risk.deadline);
-    return late ? <Tag tone="danger">늦게 완료</Tag> : <Tag tone="success">정시 완료</Tag>;
+    return late ? { label: "늦게 완료", tone: "danger" } : { label: "정시 완료", tone: "success" };
   }
-  return <Tag tone={RISK_TONE[t.risk.level]}>{t.risk.label}</Tag>;
+  return { label: t.risk.label, tone: RISK_TONE[t.risk.level] };
+}
+
+export function JudgeTag({ t }: { t: Turnover }) {
+  const j = judge(t);
+  return <Tag tone={j.tone}>{j.label}</Tag>;
 }
 
 export const isAlert = (level: RiskLevel) => level === "CRITICAL" || level === "BREACHED";

@@ -48,6 +48,6 @@ services:
       - -c
       - >
         until python -c "import urllib.request; urllib.request.urlopen('http://backend:8080/actuator/health')" 2>/dev/null; do sleep 2; done;
-        python -m turnover_ops simulate --property GANGNAM --date 2026-12-14 --until 12:20 --quiet
+        python -m turnover_ops simulate --property GANGNAM --date 2026-12-14 --until 12:20 --quiet --mistakes
     depends_on: [backend]
     restart: "no"
