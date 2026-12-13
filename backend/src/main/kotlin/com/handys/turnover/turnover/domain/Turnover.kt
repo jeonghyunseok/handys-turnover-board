@@ -84,8 +84,8 @@ class Turnover(
     }
 
     fun assign(next: String?): String? {
-        if (status == TurnoverStatus.READY) throw DomainRuleViolation("준비가 끝난 방은 담당을 바꿀 수 없습니다")
-        if (status == TurnoverStatus.CLEANING && next == null) throw DomainRuleViolation("청소 중인 방은 담당을 비울 수 없습니다")
+        if (status == TurnoverStatus.READY) throw DomainRuleViolation("준비 완료 객실은 담당 변경 불가")
+        if (status == TurnoverStatus.CLEANING && next == null) throw DomainRuleViolation("청소 중 객실은 담당 해제 불가")
         val prev = assignee
         assignee = next
         return prev

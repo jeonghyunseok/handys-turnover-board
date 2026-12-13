@@ -18,9 +18,9 @@ export default function HousekeeperPage() {
 }
 
 const DOOR_HINT: Record<string, string> = {
-  WAITING_CHECKOUT: "게스트가 나가면 도어락이 퇴실로 기록합니다.",
-  DIRTY: "직원 코드로 문을 열면 청소 시작으로 기록됩니다.",
-  CLEANING: "청소를 마치고 문을 닫고 나오면 완료로 기록됩니다.",
+  WAITING_CHECKOUT: "퇴실: 게스트 출입 시 자동 기록",
+  DIRTY: "청소 시작: 직원 코드 출입 시 자동 기록",
+  CLEANING: "청소 완료: 직원 퇴장 시 자동 기록",
 };
 const LEAVE_MS = 240;
 
@@ -50,7 +50,7 @@ function MyWork() {
         await new Promise((r) => setTimeout(r, LEAVE_MS));
       }
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? "다른 사람이 먼저 바꿨습니다. 새로 불러왔어요." : String((e as Error).message ?? e));
+      setError(e instanceof ApiError && e.status === 409 ? "변경 충돌, 최신 정보로 갱신" : String((e as Error).message ?? e));
     } finally {
       await tasks.refresh();
       setLeavingId(null);
@@ -77,7 +77,7 @@ function MyWork() {
         ) : first ? (
           <NextCard key={first.id} t={first} busy={busyId === first.id} leaving={leavingId === first.id} onManual={() => manual(first)} />
         ) : (
-          <p className={styles.empty}>지금 맡을 방이 없습니다.</p>
+          <p className={styles.empty}>대기 객실 없음</p>
         )}
       </section>
 
@@ -134,7 +134,7 @@ function NextCard({ t, busy, leaving, onManual }: { t: Turnover; busy: boolean; 
       {t.status === "WAITING_CHECKOUT" && (
         <p className={styles.hint}>
           퇴실 예정 {hhmm(t.checkOutAt)}
-          {t.risk.checkoutOverdue ? ", 지났습니다. 문 앞에서 확인해 주세요." : ""}
+          {t.risk.checkoutOverdue ? ", 퇴실 시각 경과, 현장 확인 필요" : ""}
         </p>
       )}
 
@@ -192,7 +192,7 @@ function StaffOverview() {
                   <Tag tone={RISK_TONE[now.risk.level]}>{now.risk.label}</Tag>
                 </button>
               ) : (
-                <p className={styles.idle}>지금 맡은 방이 없습니다</p>
+                <p className={styles.idle}>배정 객실 없음</p>
               )}
               <dl className={styles.counts}>
                 <div>
@@ -221,7 +221,7 @@ function StaffOverview() {
       <section className={styles.section}>
         <h2 className={styles.label}>미배정 {unassigned.length}실</h2>
         {unassigned.length === 0 ? (
-          <p className={styles.empty}>모든 방에 담당이 있습니다.</p>
+          <p className={styles.empty}>미배정 객실 없음</p>
         ) : (
           <ol className={styles.queue}>
             {unassigned.map((t) => (

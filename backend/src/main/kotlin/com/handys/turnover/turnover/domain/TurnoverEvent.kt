@@ -50,4 +50,4 @@ enum class TurnoverEventType(val label: String) {
     }
 }
 
-enum class EventSource(val label: String) { DOORLOCK("도어락"), MANUAL("직접") }
+enum class EventSource(val label: String) { DOORLOCK("도어락"), MANUAL("수동") }

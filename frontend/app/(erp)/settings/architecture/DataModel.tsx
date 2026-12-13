@@ -65,14 +65,14 @@ const LINKS: number[][] = [
 ];
 
 const STORED: [string, string][] = [
-  ["상태, 담당", "현장에서 일어난 사실. 도어락이나 사람이 바꾼다"],
+  ["상태, 담당", "현장에서 일어난 사실. 도어락이나 사람이 바꿉니다"],
   ["퇴실, 청소 시작, 준비 완료 시각", "실제로 걸린 시간을 재는 근거"],
-  ["퇴실 때 낸 예측 (predicted_ready_at_checkout)", "나중에 실제와 비교해 예측 오차를 잰다"],
+  ["퇴실 때 낸 예측 (predicted_ready_at_checkout)", "나중에 실제와 비교해 예측 오차를 잽니다"],
   ["준비 완료 순간의 마감 (deadline_at_ready)", "정시였는지 판정. 그 뒤 예약이 바뀌어도 결과가 흔들리지 않게"],
-  ["version", "두 사람이 같은 방을 동시에 바꾸면 나중 요청을 409 로 막는다"],
+  ["version", "두 사람이 같은 방을 동시에 바꾸면 나중 요청을 409 로 막습니다"],
 ];
 const COMPUTED: [string, string][] = [
-  ["마감", "같은 방의 다음 예약 입실 − 15분. 예약이 바뀌면 바로 따라간다"],
+  ["마감", "같은 방의 다음 예약 입실 − 15분. 예약이 바뀌면 바로 따라갑니다"],
   ["예상 완료, 여유, 위험 등급", "지금 시각, 인원, 객실 유형별 청소 시간으로 매번 계산"],
   ["작업 순번", "그날 남은 방 전체를 마감 순으로 다시 배정 (지점 하루 수십 실이라 수 ms)"],
   ["이른 입실 가능 시각", "요청 시각을 마감으로 바꿔 하루 계획을 다시 돌려 판단"],
@@ -154,22 +154,22 @@ export function DataModel() {
       <h3 className={styles.groupTitle}>설계 원칙</h3>
       <ul className={styles.rules}>
         <li>
-          <b>예약은 PMS 원본을 그대로.</b> external_id 가 같으면 덮어쓴다(upsert). 같은 예약이 여러 번 들어와도 한 행이고, 취소는 status 로 남긴다.
+          <b>예약은 PMS 원본을 그대로.</b> external_id 가 같으면 덮어씁니다(upsert). 같은 예약이 여러 번 들어와도 한 행이고, 취소는 status 로 남깁니다.
         </li>
         <li>
-          <b>객실 준비 1행 = 나가는 예약 1건.</b> outbound_reservation_id 에 UQ. 들어올 예약은 저장하지 않고 같은 방의 다음 예약을 조회 때 찾는다. 그래서 입실 시각 변경, 연장, 객실 변경이 바로 반영된다.
+          <b>객실 준비 1행 = 나가는 예약 1건.</b> outbound_reservation_id 에 UQ. 들어올 예약은 저장하지 않고 같은 방의 다음 예약을 조회 때 찾습니다. 그래서 입실 시각 변경, 연장, 객실 변경이 바로 반영됩니다.
         </li>
         <li>
-          <b>이력은 지우거나 고치지 않고 쌓기만.</b> 무엇이(action, from → to), 누가(actor), 어떻게(source: 도어락 / 직접), 왜(note: 담당 변경 사유 등). &ldquo;801 은 왜 늦었나&rdquo;를 나중에 따질 수 있다.
+          <b>이력은 지우거나 고치지 않고 쌓기만.</b> 무엇이(action, from → to), 누가(actor), 어떻게(source: 도어락 / 수동), 왜(note: 담당 변경 사유 등). &ldquo;801 은 왜 늦었나&rdquo;를 나중에 따질 수 있습니다.
         </li>
         <li>
-          <b>시각은 모두 timestamptz.</b> UTC 로 저장하고 지점 timezone 으로 보여 준다. 업무일(business_date)은 지점 기준 날짜.
+          <b>시각은 모두 timestamptz.</b> UTC 로 저장하고 지점 timezone 으로 보여 줍니다. 업무일(business_date)은 지점 기준 날짜.
         </li>
         <li>
           <b>인덱스는 실제 조회 모양대로.</b> 보드 (property_id, business_date), 다음 예약 찾기 (room_id, check_in_at, check_out_at) 확정 예약만, 이력 (turnover_id, occurred_at), 문의 (property_id, asked_at).
         </li>
         <li>
-          <b>규모.</b> 하루 객실 준비 약 1,600건, 이력 약 4,800건 → 1년 약 250만 행, 1–2GB. 파티셔닝 없이 단일 RDS 로 충분하고, 1년 지난 이력은 보관 표로 옮기는 정도를 고려한다.
+          <b>규모.</b> 하루 객실 준비 약 1,600건, 이력 약 4,800건 → 1년 약 250만 행, 1–2GB. 파티셔닝 없이 단일 RDS 로 충분하고, 1년 지난 이력은 보관 표로 옮기는 정도를 고려합니다.
         </li>
       </ul>
     </section>

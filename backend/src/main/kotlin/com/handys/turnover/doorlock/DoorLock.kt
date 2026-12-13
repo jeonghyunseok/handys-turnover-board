@@ -53,7 +53,7 @@ class DoorLockService(
         val t = turnovers.findByPropertyId(room.propertyId)
             .filter { it.roomId == room.id && it.status != TurnoverStatus.READY }
             .minByOrNull { it.businessDate }
-            ?: return DoorEventResult(null, "진행 중인 객실 준비가 없습니다")
+            ?: return DoorEventResult(null, "진행 중 객실 준비 없음")
         val staff = e.staffName?.trim().orEmpty()
 
         val action = when (e.kind!!) {
@@ -65,11 +65,11 @@ class DoorLockService(
                 } else {
                     val worked = Duration.between(t.cleaningStartedAt, clock.instant()).toMinutes()
                     val needed = room.roomType.defaultCleanMinutes / 2
-                    if (worked < needed) return DoorEventResult(null, "${worked}분 만에 나가 청소 완료로 보지 않았습니다 (기준 ${needed}분)")
+                    if (worked < needed) return DoorEventResult(null, "체류 ${worked}분, 기준 ${needed}분 미달로 완료 제외")
                     TurnoverAction.FINISH_CLEANING
                 }
             }
-        } ?: return DoorEventResult(null, "지금 상태(${t.status.label})에서는 바꿀 것이 없습니다")
+        } ?: return DoorEventResult(null, "현재 상태(${t.status.label}) 변경 없음")
 
         val actor = if (e.kind == DoorEventKind.GUEST_EXIT) "도어락" else staff.ifBlank { "도어락" }
         commands.transition(t.id, action, actor, null, EventSource.DOORLOCK)

@@ -11,7 +11,7 @@ import type { EventItem, TurnoverDetail } from "@/lib/types";
 import styles from "./TurnoverDrawer.module.css";
 
 const NONE = "__none__";
-const REASONS = ["다른 방이 급해서", "청소 인원 교대", "펜트하우스 지원", "직접 입력"];
+const REASONS = ["타 객실 우선", "인력 교대", "대형 객실 지원", "직접 입력"];
 
 interface Props {
   id: number | null;
@@ -115,7 +115,7 @@ export function TurnoverDrawer({ id, onClose, canAssign, staff, onChanged }: Pro
                   <Row label="퇴실 예약" value={`${detail.outbound.guestName}, ${detail.outbound.channel}, ${hhmm(detail.outbound.checkOutAt)} 퇴실`} />
                   <Row
                     label="입실 예약"
-                    value={detail.inbound ? `${detail.inbound.guestName}, ${detail.inbound.channel}, ${hhmm(detail.inbound.checkInAt)} 입실` : "오늘 들어올 예약 없음"}
+                    value={detail.inbound ? `${detail.inbound.guestName}, ${detail.inbound.channel}, ${hhmm(detail.inbound.checkInAt)} 입실` : "당일 입실 예약 없음"}
                   />
                 </dl>
               </Section>
@@ -171,7 +171,7 @@ function Row({ label, value }: { label: string; value: string }) {
 function AssignForm({ detail, staff, onDone }: { detail: TurnoverDetail; staff: string[]; onDone: () => Promise<void> }) {
   const t = detail.turnover;
   const [who, setWho] = useState<string>(t.assignee ?? NONE);
-  const [why, setWhy] = useState<string>("다른 방이 급해서");
+  const [why, setWhy] = useState<string>("타 객실 우선");
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -188,7 +188,7 @@ function AssignForm({ detail, staff, onDone }: { detail: TurnoverDetail; staff: 
       await api.assign(t.id, who === NONE ? null : who, why === "직접 입력" ? custom : why, t.version);
       await onDone();
     } catch (e) {
-      setMsg(e instanceof ApiError && e.status === 409 ? "다른 사람이 먼저 바꿨습니다. 새로 불러왔어요." : (e as Error).message);
+      setMsg(e instanceof ApiError && e.status === 409 ? "변경 충돌, 최신 정보로 갱신" : (e as Error).message);
       await onDone();
     } finally {
       setBusy(false);
@@ -207,7 +207,7 @@ function AssignForm({ detail, staff, onDone }: { detail: TurnoverDetail; staff: 
         </label>}
       {msg && <p className={styles.error}>{msg}</p>}
       <Button variant="primary" size="md" block disabled={!changedWho} busy={busy} onClick={save}>
-        {t.assignee ? "담당 바꾸기" : "담당 지정"}
+        {t.assignee ? "담당 변경" : "담당 지정"}
       </Button>
     </div>
   );
@@ -261,7 +261,7 @@ function ManualRecord({ detail, onDone }: { detail: TurnoverDetail; onDone: () =
 }
 
 export function Timeline({ events }: { events: EventItem[] }) {
-  if (events.length === 0) return <p className={styles.empty}>아직 기록이 없습니다.</p>;
+  if (events.length === 0) return <p className={styles.empty}>기록 없음</p>;
   return (
     <ol className={styles.timeline}>
       {events.map((e) => (

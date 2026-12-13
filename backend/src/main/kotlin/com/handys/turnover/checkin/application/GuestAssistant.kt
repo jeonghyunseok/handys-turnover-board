@@ -62,7 +62,22 @@ class GuestAssistant(
             EarlyCheckInAnswer.LATER, EarlyCheckInAnswer.REGULAR -> listOf("${hhmm.format(q.offeredAt)}에 갈게요", "다른 문의")
             else -> listOf("다른 문의")
         }
-        return AssistantReply(text, q, suggestions, by)
+        return AssistantReply(phrase(message, text), q, suggestions, by)
+    }
+
+    private fun phrase(message: String, draft: String): String {
+        if (geminiKey.isBlank()) return draft
+        val times = TIME.findAll(draft).map { it.value }.toSet()
+        val prompt = """
+            어반스테이 게스트 문의에 답하는 상담원이다. 아래 초안의 사실만 써서 두 문장 이내 존댓말로 다시 써라.
+            시각 숫자는 초안 그대로 쓰고, 초안에 없는 정보(가격, 주차, 시설)는 만들지 마라. 답 문장만 출력한다.
+            게스트: ${message.take(300)}
+            초안: $draft
+        """.trimIndent()
+        return runCatching { generate(prompt, json = false).trim() }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() && it.length <= 300 && TIME.findAll(it).map { m -> m.value }.toSet() == times }
+            ?: draft
     }
 
     private data class Understanding(val earlyCheckIn: Boolean, val time: LocalTime?, val by: String)
@@ -81,10 +96,17 @@ class GuestAssistant(
             time: 원하는 입실 시각 24시간제 "HH:mm", 없으면 null. 오전/오후가 없고 1~7시면 오후로 본다.
             메시지: ${message.take(300)}
         """.trimIndent()
+        val json = mapper.readTree(generate(prompt, json = true))
+        val time = json.get("time")?.takeIf { it.isTextual }?.asText()?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+        return Understanding(json.get("earlyCheckIn")?.asBoolean() ?: false, time, "LLM")
+    }
+
+    private fun generate(prompt: String, json: Boolean): String {
+        val config = if (json) mapOf("responseMimeType" to "application/json", "temperature" to 0) else mapOf("temperature" to 0.3)
         val body = mapper.writeValueAsString(
             mapOf(
                 "contents" to listOf(mapOf("parts" to listOf(mapOf("text" to prompt)))),
-                "generationConfig" to mapOf("responseMimeType" to "application/json", "temperature" to 0),
+                "generationConfig" to config,
             ),
         )
         val req = HttpRequest.newBuilder(URI("https://generativelanguage.googleapis.com/v1beta/models/$geminiModel:generateContent"))
@@ -95,9 +117,10 @@ class GuestAssistant(
             .build()
         val res = http.send(req, HttpResponse.BodyHandlers.ofString())
         check(res.statusCode() == 200) { "HTTP ${res.statusCode()}" }
-        val text = mapper.readTree(res.body()).at("/candidates/0/content/parts/0/text").asText()
-        val json = mapper.readTree(text)
-        val time = json.get("time")?.takeIf { it.isTextual }?.asText()?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
-        return Understanding(json.get("earlyCheckIn")?.asBoolean() ?: false, time, "LLM")
+        return mapper.readTree(res.body()).at("/candidates/0/content/parts/0/text").asText()
+    }
+
+    private companion object {
+        val TIME = Regex("""\d{1,2}:\d{2}""")
     }
 }

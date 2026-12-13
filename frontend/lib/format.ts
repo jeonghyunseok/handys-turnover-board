@@ -25,21 +25,21 @@ export function kstIso(date: string, time: string): string {
 export function reason(t: Turnover, now: string): string | null {
   const { level, deadline, projectedReadyAt, slackMinutes } = t.risk;
   if (level !== "BREACHED" && level !== "CRITICAL" && level !== "AT_RISK") return null;
-  if (level === "BREACHED") return `마감 ${hhmm(deadline)}이 지났습니다. 객실 변경이나 게스트 안내가 필요합니다.`;
+  if (level === "BREACHED") return `마감 ${hhmm(deadline)} 경과, 객실 변경 또는 게스트 안내 필요`;
 
   const causes: string[] = [];
   if (t.risk.checkoutOverdue) {
     const late = Math.round((new Date(now).getTime() - new Date(t.checkOutAt).getTime()) / 60000);
-    causes.push(`퇴실이 ${duration(late)} 늦어지고 있고`);
+    causes.push(`퇴실 ${duration(late)} 지연`);
   }
-  if (t.queueDelayMinutes >= 10) causes.push(`손이 빌 때까지 ${duration(t.queueDelayMinutes)} 기다려야 해서`);
-  const cause = causes.length ? `${causes.join(" ")} ` : "";
+  if (t.queueDelayMinutes >= 10) causes.push(`인력 대기 ${duration(t.queueDelayMinutes)}`);
+  const cause = causes.length ? `${causes.join(", ")}, ` : "";
 
   if (level === "CRITICAL") {
-    const after = `예상 완료 ${hhmm(projectedReadyAt)}, 마감 ${hhmm(deadline)}보다 ${duration(-(slackMinutes ?? 0))} 늦습니다.`;
-    return t.deferred ? `${cause}${after} 다른 방을 지키려고 뒤로 미뤘습니다.` : `${cause}${after}`;
+    const after = `예상 완료 ${hhmm(projectedReadyAt)}, 마감 ${hhmm(deadline)} 대비 ${duration(-(slackMinutes ?? 0))} 지연`;
+    return t.deferred ? `${cause}${after}, 타 객실 우선으로 후순위` : `${cause}${after}`;
   }
-  return `${cause}여유가 ${duration(slackMinutes)}뿐입니다. ${t.priority ? `순번 ${t.priority}번으로 지금 시작해야 합니다.` : ""}`.trim();
+  return `${cause}여유 ${duration(slackMinutes)}${t.priority ? `, 순번 ${t.priority} 즉시 착수` : ""}`;
 }
 
 export const nextAction = (t: Turnover) => t.availableActions[0] ?? null;

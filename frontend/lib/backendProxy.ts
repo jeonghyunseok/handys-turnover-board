@@ -10,6 +10,6 @@ export async function passThrough(path: string, search: string): Promise<Respons
     if (type) headers.set("content-type", type);
     return new Response(res.body, { status: res.status, headers });
   } catch {
-    return NextResponse.json({ message: "API 서버에 연결하지 못했습니다" }, { status: 502 });
+    return NextResponse.json({ message: "API 서버 연결 실패" }, { status: 502 });
   }
 }

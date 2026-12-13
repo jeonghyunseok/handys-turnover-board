@@ -58,13 +58,13 @@ test("reason: 늦는 방은 인력 대기라는 원인과 몇 분 늦는지를 �
   );
   assert.equal(
     reason(t, NOW),
-    "손이 빌 때까지 55분 기다려야 해서 예상 완료 15:15, 마감 14:45보다 30분 늦습니다. 다른 방을 지키려고 뒤로 미뤘습니다.",
+    "인력 대기 55분, 예상 완료 15:15, 마감 14:45 대비 30분 지연, 타 객실 우선으로 후순위",
   );
 });
 
 test("reason: 퇴실 지연은 예정 시각부터 지금까지", () => {
   const t = turnover({ status: "WAITING_CHECKOUT" }, { level: "AT_RISK", label: "빠듯함", slackMinutes: 40, checkoutOverdue: true });
-  assert.equal(reason(t, NOW), "퇴실이 1시간 20분 늦어지고 있고 여유가 40분뿐입니다. 순번 3번으로 지금 시작해야 합니다.");
+  assert.equal(reason(t, NOW), "퇴실 1시간 20분 지연, 여유 40분, 순번 3 즉시 착수");
 });
 
 test("reason: 마감이 지난 방은 객실 변경을 안내", () => {

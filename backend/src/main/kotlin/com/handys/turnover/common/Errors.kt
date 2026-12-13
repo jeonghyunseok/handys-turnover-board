@@ -42,7 +42,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     @ExceptionHandler(ObjectOptimisticLockingFailureException::class, OptimisticLockException::class)
     fun conflict(e: Exception): ProblemDetail {
         log.info("optimistic lock conflict: {}", e.javaClass.simpleName)
-        return problem(HttpStatus.CONFLICT, "concurrent-update", "다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요.")
+        return problem(HttpStatus.CONFLICT, "concurrent-update", "변경 충돌, 다른 수정자가 먼저 변경")
     }
 
     @ExceptionHandler(DataIntegrityViolationException::class)

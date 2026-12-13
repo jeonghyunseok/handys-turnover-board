@@ -32,7 +32,7 @@ class RoleInterceptor : HandlerInterceptor {
         response.status = HttpServletResponse.SC_FORBIDDEN
         response.contentType = MediaType.APPLICATION_PROBLEM_JSON_VALUE
         response.characterEncoding = "UTF-8"
-        response.writer.write("""{"title":"forbidden","status":403,"detail":"${role.label} 권한으로는 쓸 수 없는 기능입니다."}""")
+        response.writer.write("""{"title":"forbidden","status":403,"detail":"${role.label} 권한 없음"}""")
         return false
     }
 }

@@ -6,17 +6,10 @@
   overflow: clip;
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-5);
-}
-.controls {
-  display: flex;
+.mobileFilters {
+  display: none;
   gap: var(--space-2);
+  padding: var(--space-3);
 }
 .input {
   height: 34px;
@@ -41,7 +34,8 @@ input.input {
 
 .table {
   width: 100%;
-  min-width: 700px;
+  min-width: 820px;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--text-14);
 }
@@ -50,6 +44,20 @@ input.input {
   position: sticky;
   top: var(--topbar-height);
   z-index: 2;
+}
+.table .filterRow th {
+  top: calc(var(--topbar-height) + 44px);
+  height: 48px;
+  padding: 0 var(--space-2);
+  background: var(--color-bg);
+  border-top: 0;
+  font-weight: var(--weight-regular);
+}
+.filterRow .input {
+  width: 100%;
+  min-width: 80px;
+  height: 32px;
+  border-color: var(--color-line);
 }
 .table th {
   height: 44px;
@@ -206,16 +214,13 @@ input.input {
   .cards {
     display: block;
   }
+  .mobileFilters {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .mobileFilters .input {
+    flex: 1 1 100%;
+  }
 }
 
-@media (max-width: 640px) {
-  .toolbar {
-    padding: var(--space-3);
-  }
-  .controls {
-    width: 100%;
-  }
-  .controls > * {
-    flex: 1;
-  }
-}
+

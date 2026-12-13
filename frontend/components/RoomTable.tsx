@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { useShell } from "@/components/shell/AppShell";
-import { ChipGroup } from "@/components/ui/Chip";
 import { Select } from "@/components/ui/Select";
 import { JudgeTag, STATUS_TONE, Tag } from "@/components/ui/Tag";
 import { duration, hhmm, reason } from "@/lib/format";
@@ -22,7 +21,7 @@ const FILTERS: { value: Filter; label: string; match: (t: Turnover) => boolean }
 ];
 
 const STATUSES: { value: TurnoverStatus | "ALL"; label: string }[] = [
-  { value: "ALL", label: "현장 상태 전체" },
+  { value: "ALL", label: "전체" },
   { value: "WAITING_CHECKOUT", label: "퇴실 대기" },
   { value: "DIRTY", label: "청소 대기" },
   { value: "CLEANING", label: "청소 중" },
@@ -39,16 +38,23 @@ const SORTERS: Record<Exclude<SortKey, "risk">, (t: Turnover) => number | string
   priority: (t) => t.priority ?? Number.POSITIVE_INFINITY,
 };
 
+function matchOwner(t: Turnover, owner: string) {
+  if (owner === "ALL") return true;
+  if (owner === "NONE") return !t.assignee;
+  return t.assignee === owner;
+}
+
 export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: string }) {
   const [filter, setFilter] = useState<Filter>("ALL");
   const [status, setStatus] = useState<TurnoverStatus | "ALL">("ALL");
   const [query, setQuery] = useState("");
+  const [owner, setOwner] = useState<string>("ALL");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "risk", dir: 1 });
 
   const rows = useMemo(() => {
     const f = FILTERS.find((x) => x.value === filter)!;
     const q = query.trim();
-    const list = turnovers.filter((t) => f.match(t) && (status === "ALL" || t.status === status) && (!q || t.room.number.includes(q)));
+    const list = turnovers.filter((t) => f.match(t) && (status === "ALL" || t.status === status) && matchOwner(t, owner) && (!q || t.room.number.includes(q)));
     if (sort.key === "risk") return sort.dir === 1 ? list : [...list].reverse();
     const get = SORTERS[sort.key];
     return [...list].sort((a, b) => {
@@ -56,7 +62,12 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
       const y = get(b);
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
     });
-  }, [turnovers, filter, status, query, sort]);
+  }, [turnovers, filter, status, owner, query, sort]);
+
+  const judgeOptions = FILTERS.map((f) => ({ value: f.value, label: f.value === "ALL" ? "전체" : f.label, hint: `${turnovers.filter(f.match).length}` }));
+  const owners = [...new Set(turnovers.map((t) => t.assignee).filter((a): a is string => !!a))].sort();
+  const ownerOptions = [{ value: "ALL", label: "전체" }, { value: "NONE", label: "미배정" }, ...owners.map((o) => ({ value: o, label: o }))];
+  const search = <input className={styles.input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="객실 번호" aria-label="객실 번호 검색" inputMode="numeric" />;
 
   const ref = useFlip<HTMLTableElement>([rows.map((t) => t.id).join(",")]);
   const cardsRef = useFlip<HTMLUListElement>([rows.map((t) => t.id).join(",")]);
@@ -87,21 +98,19 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
 
   return (
     <section className={styles.card}>
-      <div className={styles.toolbar}>
-        <ChipGroup
-          label="판단"
-          options={FILTERS.map((f) => ({ value: f.value, label: f.label, count: turnovers.filter(f.match).length }))}
-          value={filter}
-          onChange={setFilter}
-        />
-        <div className={styles.controls}>
-          <Select label="현장 상태" value={status} options={STATUSES} onChange={setStatus} align="right" />
-          <input className={styles.input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="객실 번호" aria-label="객실 번호 검색" inputMode="numeric" />
-        </div>
+      <div className={styles.mobileFilters}>
+        {search}
+        <Select label="판단" value={filter} options={judgeOptions} onChange={setFilter} />
+        <Select label="현장 상태" value={status} options={STATUSES} onChange={setStatus} align="right" />
       </div>
 
       <div className={styles.scroll}>
         <table ref={ref} className={styles.table}>
+          <colgroup>
+            {[15, 12, 12, 10, 14, 10, 8, 19].map((w, i) => (
+              <col key={i} style={{ width: `${w}%` }} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
               <Th k="room">객실</Th>
@@ -120,6 +129,19 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
                 순번
               </Th>
               <th>담당</th>
+            </tr>
+            <tr className={styles.filterRow}>
+              <th>{search}</th>
+              <th>
+                <Select variant="cell" label="판단" value={filter} options={judgeOptions} onChange={setFilter} />
+              </th>
+              <th>
+                <Select variant="cell" label="현장 상태" value={status} options={STATUSES} onChange={setStatus} />
+              </th>
+              <th colSpan={4} />
+              <th>
+                <Select variant="cell" label="담당" value={owner} options={ownerOptions} onChange={setOwner} align="right" />
+              </th>
             </tr>
           </thead>
           {rows.map((t) => (
@@ -154,7 +176,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
           </li>
         ))}
       </ul>
-      {rows.length === 0 && <p className={styles.empty}>조건에 맞는 객실이 없습니다.</p>}
+      {rows.length === 0 && <p className={styles.empty}>검색 결과 없음</p>}
     </section>
   );
 }

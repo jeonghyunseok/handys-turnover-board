@@ -30,6 +30,19 @@
   border-radius: var(--radius-pill);
   font-size: var(--text-13);
 }
+.block {
+  display: block;
+  width: 100%;
+}
+.cell {
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border-color: var(--color-line);
+  font-size: var(--text-13);
+  font-weight: var(--weight-regular);
+}
 .field {
   width: 100%;
   height: 44px;

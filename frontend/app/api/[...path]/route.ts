@@ -18,7 +18,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   const role = roleFrom(req.cookies.get("role")?.value);
   if (!joined || !isAllowed(req.method, joined, role)) {
     if (joined && isKnownPath(req.method, joined)) {
-      return NextResponse.json({ title: "forbidden", status: 403, detail: "이 권한으로는 쓸 수 없는 기능입니다." }, { status: 403 });
+      return NextResponse.json({ title: "forbidden", status: 403, detail: "권한 없음" }, { status: 403 });
     }
     return NextResponse.json({ title: "not-found", status: 404 }, { status: 404 });
   }
@@ -51,7 +51,7 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   try {
     upstream = await fetch(target, { method: req.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(15_000) });
   } catch {
-    return NextResponse.json({ title: "upstream-unavailable", status: 502, detail: "서버에 연결하지 못했습니다." }, { status: 502 });
+    return NextResponse.json({ title: "upstream-unavailable", status: 502, detail: "서버 연결 실패" }, { status: 502 });
   }
 
   const out = new Headers({ "cache-control": "no-store" });

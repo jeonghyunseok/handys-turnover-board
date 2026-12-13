@@ -65,8 +65,8 @@ class EarlyCheckInService(
     }
 
     fun findReservation(code: String): Reservation {
-        val r = reservations.findByExternalId(code.trim()) ?: throw NotFound("예약번호를 찾을 수 없습니다")
-        if (!r.isActive) throw BadRequest("취소된 예약입니다")
+        val r = reservations.findByExternalId(code.trim()) ?: throw NotFound("예약번호 없음")
+        if (!r.isActive) throw BadRequest("취소된 예약")
         return r
     }
 

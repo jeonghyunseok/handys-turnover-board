@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { useShell } from "@/components/shell/AppShell";
-import { ChipGroup } from "@/components/ui/Chip";
 import { ListSkeleton, Spinner } from "@/components/ui/Loading";
 import { Select } from "@/components/ui/Select";
 import { Tag } from "@/components/ui/Tag";
@@ -12,61 +11,59 @@ import { usePolling } from "@/lib/hooks";
 import type { EventItem } from "@/lib/types";
 import styles from "./history.module.css";
 
-type Scope = "ALL" | "MANUAL" | "ASSIGN";
+const ALL = "ALL";
+
+function optionsOf(values: string[]) {
+  return [{ value: ALL, label: "전체" }, ...[...new Set(values)].sort().map((v) => ({ value: v, label: v }))];
+}
 
 export default function HistoryPage() {
   const { propertyId, openTurnover } = useShell();
-  const [scope, setScope] = useState<Scope>("ALL");
-  const [room, setRoom] = useState<string>("ALL");
+  const [query, setQuery] = useState("");
+  const [label, setLabel] = useState(ALL);
+  const [actor, setActor] = useState(ALL);
+  const [source, setSource] = useState(ALL);
   const events = usePolling(async () => (propertyId ? api.events(propertyId) : []), [propertyId], 15_000);
   const list = events.data ?? [];
+  const manual = list.filter((e) => e.source === "MANUAL").length;
 
-  const counts = {
-    ALL: list.length,
-    MANUAL: list.filter((e) => e.source === "MANUAL").length,
-    ASSIGN: list.filter((e) => e.type === "ASSIGN").length,
-  };
-  const rooms = useMemo(() => [...new Set(list.map((e) => e.roomNumber))].sort(), [list]);
+  const labels = useMemo(() => optionsOf(list.map((e) => e.label)), [list]);
+  const actors = useMemo(() => optionsOf(list.map((e) => e.actor)), [list]);
+  const sources = useMemo(() => optionsOf(list.map((e) => e.sourceLabel)), [list]);
+  const q = query.trim();
   const rows = list.filter(
     (e) =>
-      (scope === "ALL" || (scope === "MANUAL" ? e.source === "MANUAL" : e.type === "ASSIGN")) &&
-      (room === "ALL" || e.roomNumber === room),
+      (!q || e.roomNumber.includes(q)) &&
+      (label === ALL || e.label === label) &&
+      (actor === ALL || e.actor === actor) &&
+      (source === ALL || e.sourceLabel === source),
   );
+
+  const search = <input className={styles.input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="객실 번호" aria-label="객실 번호 검색" inputMode="numeric" />;
 
   return (
     <div className={styles.page}>
       <p className={styles.lead}>
-        오늘 기록 {list.length}건, 도어락 {list.length - counts.MANUAL}건, 수동 변경 {counts.MANUAL}건
+        오늘 기록 {list.length}건, 도어락 {list.length - manual}건, 수동 변경 {manual}건
         {events.loading && events.data && <Spinner size={12} />}
       </p>
       <section className={styles.card}>
-        <div className={styles.toolbar}>
-          <ChipGroup<Scope>
-            label="기록 종류"
-            value={scope}
-            onChange={setScope}
-            options={[
-              { value: "ALL", label: "전체", count: counts.ALL },
-              { value: "MANUAL", label: "수동 변경", count: counts.MANUAL },
-              { value: "ASSIGN", label: "담당 변경", count: counts.ASSIGN },
-            ]}
-          />
-          <Select
-            label="객실"
-            value={room}
-            options={[{ value: "ALL", label: "객실 전체" }, ...rooms.map((r) => ({ value: r, label: `${r}호` }))]}
-            onChange={setRoom}
-            align="right"
-          />
+        <div className={styles.mobileFilters}>
+          {search}
+          <Select label="변경" value={label} options={labels} onChange={setLabel} />
+          <Select label="출처" value={source} options={sources} onChange={setSource} align="right" />
         </div>
         {!events.data ? (
           <div className={styles.pad}>
             <ListSkeleton rows={3} />
           </div>
-        ) : rows.length === 0 ? (
-          <p className={styles.empty}>조건에 맞는 기록이 없습니다.</p>
         ) : (
           <table className={styles.table}>
+            <colgroup>
+              {[10, 14, 16, 18, 14, 28].map((w, i) => (
+                <col key={i} style={{ width: `${w}%` }} />
+              ))}
+            </colgroup>
             <thead>
               <tr>
                 <th>시각</th>
@@ -76,6 +73,20 @@ export default function HistoryPage() {
                 <th>출처</th>
                 <th>비고</th>
               </tr>
+              <tr className={styles.filterRow}>
+                <th />
+                <th>{search}</th>
+                <th>
+                  <Select variant="cell" label="변경" value={label} options={labels} onChange={setLabel} />
+                </th>
+                <th>
+                  <Select variant="cell" label="수정자" value={actor} options={actors} onChange={setActor} />
+                </th>
+                <th>
+                  <Select variant="cell" label="출처" value={source} options={sources} onChange={setSource} />
+                </th>
+                <th />
+              </tr>
             </thead>
             <tbody>
               {rows.map((e) => (
@@ -84,6 +95,7 @@ export default function HistoryPage() {
             </tbody>
           </table>
         )}
+        {events.data && rows.length === 0 && <p className={styles.empty}>검색 결과 없음</p>}
       </section>
     </div>
   );

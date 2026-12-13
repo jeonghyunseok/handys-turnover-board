@@ -39,7 +39,7 @@ export default function GuestPage() {
       {!booking ? (
         <section className={styles.sheet}>
           <h2 className={styles.h2}>내 예약</h2>
-          <p className={styles.sub}>예약번호로 찾으면 일찍 들어올 수 있는지 바로 알려 드려요.</p>
+          <p className={styles.sub}>예약번호로 이른 입실 가능 여부 확인</p>
           <Lookup arrivals={arrivals} onFound={setBooking} />
         </section>
       ) : (
@@ -66,11 +66,11 @@ export default function GuestPage() {
           <dl className={styles.info}>
             <div>
               <dt>입실 안내</dt>
-              <dd>13:00에 출입 비밀번호를 보내 드려요</dd>
+              <dd>출입 비밀번호 13:00 발송</dd>
             </div>
             <div>
               <dt>이른 입실</dt>
-              <dd>앞 손님 퇴실과 청소 일정을 보고 가능한 시각을 바로 답해요</dd>
+              <dd>청소 일정 기준 입실 가능 시각 안내</dd>
             </div>
           </dl>
 
@@ -102,7 +102,7 @@ function Lookup({ arrivals, onFound }: { arrivals: Arrival[]; onFound: (a: Arriv
         onSubmit={(e) => {
           e.preventDefault();
           if (found) onFound(found);
-          else setError("오늘 입실하는 예약 중에 찾지 못했어요.");
+          else setError("당일 입실 예약 없음");
         }}
       >
         <input
@@ -123,7 +123,7 @@ function Lookup({ arrivals, onFound }: { arrivals: Arrival[]; onFound: (a: Arriv
       </form>
       {arrivals.length > 0 && (
         <div className={styles.demo}>
-          <span>데모 예약, 오늘 앞 손님이 나가고 들어오는 방</span>
+          <span>데모 예약</span>
           <ul>
             {arrivals.slice(0, 6).map((a) => (
               <li key={a.reservationCode}>
@@ -164,7 +164,7 @@ function Chat({ code, open, onClose }: { code: string; open: boolean; onClose: (
       setMessages((m) => [...m, { id: m.length, from: "bot", text: r.text }]);
       setSuggestions(r.suggestions);
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : "잠시 후 다시 시도해 주세요.";
+      const msg = e instanceof ApiError ? e.message : "일시 오류, 잠시 후 재시도";
       setMessages((m) => [...m, { id: m.length, from: "bot", text: msg }]);
     } finally {
       setTyping(false);

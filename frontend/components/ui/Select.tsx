@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import styles from "./Select.module.css";
 
 export interface SelectOption<T extends string | number> {
@@ -18,7 +19,7 @@ interface Props<T extends string | number> {
   onChange: (value: T) => void;
   placeholder?: string;
 
-  variant?: "pill" | "field";
+  variant?: "pill" | "field" | "cell";
   align?: "left" | "right";
   disabled?: boolean;
 }
@@ -36,14 +37,30 @@ export function Select<T extends string | number>({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const listId = useId();
   const current = options.find((o) => o.value === value);
+  const [fixed, setFixed] = useState<React.CSSProperties | undefined>();
+
+  useEffect(() => {
+    if (!open || variant !== "cell") return setFixed(undefined);
+    const r = wrap.current!.getBoundingClientRect();
+    setFixed({ position: "fixed", top: r.bottom + 4, left: r.left, right: "auto", minWidth: Math.max(r.width, 160), zIndex: 1000 });
+    const close = () => setOpen(false);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open, variant]);
 
   useEffect(() => {
     if (!open) return;
     setActive(Math.max(0, options.findIndex((o) => o.value === value)));
     const close = (e: MouseEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!wrap.current?.contains(t) && !list.current?.contains(t)) setOpen(false);
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
@@ -68,24 +85,8 @@ export function Select<T extends string | number>({
   }
 
   let lastGroup: string | undefined;
-  return (
-    <div className={styles.wrap} ref={wrap} onKeyDown={onKey}>
-      <button
-        type="button"
-        className={`${styles.trigger} ${styles[variant]} ${open ? styles.open : ""}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-label={`${label}: ${current?.label ?? placeholder}`}
-        disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <span className={current ? styles.value : styles.placeholder}>{current?.label ?? placeholder}</span>
-        <svg className={styles.chevron} width="10" height="6" viewBox="0 0 10 6" aria-hidden>
-          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      <ul id={listId} role="listbox" aria-label={label} className={`${styles.list} ${styles[align]} ${open ? styles.listOpen : ""}`}>
+  const listbox = (
+      <ul ref={list} id={listId} role="listbox" aria-label={label} className={`${styles.list} ${styles[align]} ${open ? styles.listOpen : ""}`} style={fixed}>
         {options.map((o, i) => {
           const header = o.group && o.group !== lastGroup ? o.group : null;
           lastGroup = o.group;
@@ -113,6 +114,25 @@ export function Select<T extends string | number>({
           );
         })}
       </ul>
+  );
+  return (
+    <div className={`${styles.wrap} ${variant === "cell" ? styles.block : ""}`} ref={wrap} onKeyDown={onKey}>
+      <button
+        type="button"
+        className={`${styles.trigger} ${styles[variant]} ${open ? styles.open : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-label={`${label}: ${current?.label ?? placeholder}`}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className={current ? styles.value : styles.placeholder}>{current?.label ?? placeholder}</span>
+        <svg className={styles.chevron} width="10" height="6" viewBox="0 0 10 6" aria-hidden>
+          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {variant === "cell" && fixed ? createPortal(listbox, document.body) : variant !== "cell" && listbox}
     </div>
   );
 }

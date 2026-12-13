@@ -243,13 +243,13 @@ function Alerts({ board, onOpen }: { board: Board | null; onOpen: (id: number) =
     else if (t.risk.checkoutOverdue) items.push({ key: `o${t.id}`, tone: "warn", tag: "퇴실 지연", text: `${t.room.number}호 퇴실 예정 ${hhmm(t.checkOutAt)} 지남`, href: "/board", id: t.id });
   }
   const handoff = board?.summary.inquiriesHandoff ?? 0;
-  if (handoff) items.push({ key: "h", tone: "warn", tag: "게스트 문의", text: `직원 응대가 필요한 문의 ${handoff}건`, href: "/guest" });
+  if (handoff) items.push({ key: "h", tone: "warn", tag: "게스트 문의", text: `직원 응대 대기 ${handoff}건`, href: "/guest" });
 
   return (
     <Popover label={`알림 ${items.length}건`} icon={<Icon name="bell" />} badge={items.length}>
       <div className={styles.popHead}>알림</div>
       {items.length === 0 ? (
-        <p className={styles.popEmpty}>지금 확인할 일이 없습니다.</p>
+        <p className={styles.popEmpty}>새 알림 없음</p>
       ) : (
         <ul className={styles.alertList}>
           {items.map((a) => (
