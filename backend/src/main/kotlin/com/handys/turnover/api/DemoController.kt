@@ -6,6 +6,8 @@ import com.handys.turnover.reservation.domain.ReservationRepository
 import com.handys.turnover.turnover.application.TurnoverPlanningService
 import com.handys.turnover.turnover.domain.TurnoverEventRepository
 import com.handys.turnover.turnover.domain.TurnoverRepository
+import com.handys.turnover.access.Allow
+import com.handys.turnover.access.Role
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.GetMapping
@@ -33,15 +35,18 @@ class DemoController(
     private val inquiries: EarlyCheckInInquiryRepository,
     private val planning: TurnoverPlanningService,
 ) {
+    @Allow(Role.ADMIN, Role.SYSTEM)
     @GetMapping("/clock")
     fun now() = ClockView(clock.instant())
 
+    @Allow(Role.ADMIN, Role.SYSTEM)
     @PutMapping("/clock")
     fun set(@RequestBody req: ClockRequest): ClockView {
         clock.set(req.now)
         return ClockView(clock.instant())
     }
 
+    @Allow(Role.ADMIN, Role.SYSTEM)
     @PostMapping("/properties/{propertyId}/reset")
     @Transactional
     fun reset(@PathVariable propertyId: Long): Map<String, Any> {
@@ -54,6 +59,7 @@ class DemoController(
         return mapOf("turnovers" to ids.size, "reservations" to reservationIds.size)
     }
 
+    @Allow(Role.ADMIN, Role.MANAGER, Role.GUEST, Role.SYSTEM)
     @GetMapping("/properties/{propertyId}/arrivals")
     fun arrivals(@PathVariable propertyId: Long, @RequestParam(required = false) date: LocalDate?): List<ArrivalView> {
         val zone = java.time.ZoneId.of("Asia/Seoul")

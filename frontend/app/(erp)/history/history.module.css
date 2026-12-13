@@ -147,3 +147,14 @@
     grid-column: 1 / -1;
   }
 }
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-4);
+}
+.head .lead {
+  margin: 0;
+}

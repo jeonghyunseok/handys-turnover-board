@@ -32,7 +32,7 @@ export const MENU: { group: string; items: { href: string; label: string; roles:
   },
   {
     group: "게스트",
-    items: [{ href: "/guest", label: "이른 입실 문의", roles: ["ADMIN", "MANAGER", "GUEST"] }],
+    items: [{ href: "/guest", label: "게스트 화면", roles: ["ADMIN", "MANAGER", "GUEST"] }],
   },
 ];
 

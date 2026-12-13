@@ -29,7 +29,7 @@ data class AssistantRequest(
 )
 
 @Tag(name = "게스트, 이른 입실", description = "입실 가능 시각 예측을 게스트 문의에 쓴다")
-@Allow(Role.GUEST, Role.MANAGER, Role.ADMIN)
+@Allow(Role.GUEST, Role.MANAGER, Role.ADMIN, Role.SYSTEM)
 @RestController
 @RequestMapping("/api/guest")
 class GuestController(private val earlyCheckIn: EarlyCheckInService, private val assistant: GuestAssistant) {

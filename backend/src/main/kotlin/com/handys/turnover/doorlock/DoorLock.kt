@@ -82,7 +82,7 @@ class DoorLockService(
                     TurnoverStatus.READY -> TurnoverAction.REOPEN
                     TurnoverStatus.WAITING_CHECKOUT -> {
                         val due = reservations.findById(t.outboundReservationId).orElseThrow().checkOutAt
-                        if (now.isBefore(due)) return alert(t, staff, now, "퇴실 예정 ${HHMM.format(due)} 전 직원 입실")
+                        if (now.isBefore(due.plus(IMPLIED_CHECKOUT_GRACE))) return alert(t, staff, now, "게스트 퇴실 기록 없음, 퇴실 예정 ${HHMM.format(due)} 직후 직원 입실")
                         commands.transition(t.id, TurnoverAction.CHECK_OUT, "도어락", null, EventSource.DOORLOCK, "게스트 퇴실 기록 없음, 직원 입실로 퇴실 처리")
                         TurnoverAction.START_CLEANING
                     }
@@ -93,6 +93,9 @@ class DoorLockService(
                 if (t.status != TurnoverStatus.CLEANING) {
                     null
                 } else {
+                    val starter = events.findByTurnoverIdOrderByOccurredAtAscIdAsc(t.id)
+                        .lastOrNull { it.action == TurnoverEventType.START_CLEANING || it.action == TurnoverEventType.REOPEN }?.actor
+                    if (starter != null && staff.isNotBlank() && starter != staff) return alert(t, staff, now, "청소자(${starter}) 아닌 직원 퇴실, 완료 제외")
                     val worked = Duration.between(t.cleaningStartedAt, now).toMinutes()
                     val needed = room.roomType.defaultCleanMinutes / 2
                     if (worked < needed) return DoorEventResult(null, "체류 ${worked}분, 기준 ${needed}분 미달로 완료 제외")
@@ -114,6 +117,7 @@ class DoorLockService(
 
     companion object {
         val REOPEN_WINDOW: Duration = Duration.ofMinutes(20)
+        val IMPLIED_CHECKOUT_GRACE: Duration = Duration.ofMinutes(30)
         private val HHMM = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Seoul"))
     }
 }

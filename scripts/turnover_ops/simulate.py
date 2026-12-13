@@ -29,6 +29,7 @@ class Housekeeper:
     room_id: int | None = None
     supply_at: datetime | None = None
     room_number: str = ""
+    busy_until: datetime | None = None
 
 
 @dataclass
@@ -119,6 +120,8 @@ class DaySimulation:
         while now <= self.end:
             self.api.set_clock(now)
             turnovers = self._board()["turnovers"]
+            if now == self._at("10:30"):
+                self._guest_questions(now)
             self._guest_checkouts(now, turnovers)
             self._finish_cleaning(now)
             self._start_cleaning(now)
@@ -138,6 +141,22 @@ class DaySimulation:
                 f"[{self.strategy}] 종료 · 정시 준비율 {result.rate * 100:.1f}% ({result.on_time}/{result.decided})",
             )
         return result
+
+    def _guest_questions(self, now: datetime) -> None:
+        arrivals = [
+            a
+            for a in self.api.arrivals(self.property["id"], self.day)
+            if datetime.fromisoformat(a["checkInAt"]).astimezone(KST).hour >= 14
+        ]
+        rng = random.Random(f"{self.seed}:{self.day}:ask")
+        for i, a in enumerate(rng.sample(arrivals, min(5, len(arrivals)))):
+            message = (
+                "주차 가능한가요?"
+                if i == 4
+                else rng.choice(["1시에 들어가도 되나요?", "12시 반 입실 가능할까요?", "13시 30분에 체크인 돼요?"])
+            )
+            reply = self.api.ask(a["reservationCode"], message)
+            self._say(now, f"{a['roomNumber']} 게스트 문의 '{message}' → {reply['text'][:40]}")
 
     def _guest_checkouts(self, now: datetime, turnovers: list[dict]) -> None:
         for t in turnovers:
@@ -164,6 +183,7 @@ class DaySimulation:
                 if self.mistakes and behavior_for(hk.room_number, self.day, self.seed, mistakes=True).reopen:
                     self.reopens.append((now + self.step, "STAFF_ENTER", hk.room_id, hk.name, hk.room_number))
                     self.reopens.append((now + self.step * 2, "STAFF_EXIT", hk.room_id, hk.name, hk.room_number))
+                    hk.busy_until = now + self.step * 2
                 hk.turnover_id = hk.finish_at = hk.room_id = None
         for item in [r for r in self.reopens if now >= r[0]]:
             _, kind, room_id, name, number = item
@@ -173,7 +193,7 @@ class DaySimulation:
             self.reopens.remove(item)
 
     def _start_cleaning(self, now: datetime) -> None:
-        idle = [hk for hk in self.staff if hk.turnover_id is None]
+        idle = [hk for hk in self.staff if hk.turnover_id is None and (hk.busy_until is None or now > hk.busy_until)]
         if not idle:
             return
         candidates = [

@@ -39,6 +39,7 @@ export interface Turnover {
   risk: Risk;
   readyAt: string | null;
   cleaningStartedAt: string | null;
+  earlyRequest: { requestedAt: string; answer: string; answerLabel: string; offeredAt: string | null; handledBy: "BOT" | "STAFF" } | null;
   availableActions: { action: TurnoverAction; label: string }[];
 
   priority: number | null;

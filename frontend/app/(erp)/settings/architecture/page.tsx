@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ROLES } from "@/lib/roles";
 import { DataModel } from "./DataModel";
 import styles from "./architecture.module.css";
@@ -14,7 +14,7 @@ const BOXES: Box[] = [
   { x: 570, y: 30, w: 190, h: 52, title: "지점 매니저", kind: "user" },
   { x: 780, y: 30, w: 190, h: 52, title: "본사 운영", kind: "user" },
 
-  { x: 150, y: 140, w: 190, h: 56, title: "이른 입실 문의", sub: "/guest" },
+  { x: 150, y: 140, w: 190, h: 56, title: "게스트 화면", sub: "/guest 이른 입실 안내" },
   { x: 360, y: 140, w: 190, h: 56, title: "청소 작업", sub: "/housekeeper" },
   { x: 570, y: 140, w: 400, h: 56, title: "객실 준비 현황, 알림, 설정", sub: "/board" },
   { x: 150, y: 216, w: 820, h: 40, title: "BFF 프록시 — 역할 확인(허용 목록), 서비스 토큰 부착, 역할을 X-Actor-Role 로 전달" },
@@ -28,7 +28,7 @@ const BOXES: Box[] = [
   { x: 150, y: 570, w: 190, h: 52, title: "예약", sub: "PMS 원본 (upsert)" },
   { x: 360, y: 570, w: 190, h: 52, title: "객실 준비", sub: "상태, 예측 스냅샷 2" },
   { x: 570, y: 570, w: 190, h: 52, title: "상태 이력", sub: "수정자, 시각, 출처" },
-  { x: 780, y: 570, w: 190, h: 52, title: "이른 입실 문의", sub: "자동 응답 비율" },
+  { x: 780, y: 570, w: 190, h: 52, title: "이른 입실 문의", sub: "객실 준비 현황에 표시" },
 
   { x: 1000, y: 320, w: 70, h: 56, title: "도어락", kind: "ext" },
   { x: 1000, y: 570, w: 70, h: 52, title: "PMS", kind: "ext" },
@@ -62,169 +62,239 @@ const ARROWS: [number, number, number, number, boolean?][] = [
 export default function ArchitecturePage() {
   return (
     <div className={styles.page}>
-      <section className={`${styles.card} ${styles.problem}`}>
-        <p className={styles.goal}>
-          <span>목표</span>
-          <b>객실이 늘어도 사람을 늘리지 않는다</b>
-        </p>
-        <span className={styles.eyebrow}>문제 정의</span>
-        <p className={styles.statement}>
-          판매된 입실 시각까지 방을 되돌려 놓을 수 있는지,
-          <br />
-          늦기 전에 판단할 정보가 시스템에 없습니다.
-        </p>
-        <p className={styles.sub}>
-          숙박은 날짜로 팔리지만 &lsquo;15:00에 문을 열면 깨끗한 방&rsquo;이라는 시각으로 약속됩니다. 11:00 퇴실부터 15:00 입실까지 방의 상태는 예약 시스템 밖에 있고,
-          무인 운영이라 늦은 방은 게스트가 문 앞에서 먼저 발견합니다.
-        </p>
-        <dl className={styles.loss}>
-          {LOSSES.map(([who, what]) => (
-            <div key={who}>
-              <dt>{who}</dt>
-              <dd>{what}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className={styles.answer}>
-          <b>해결 방안</b> 방마다 &lsquo;입실 가능 시각&rsquo;을 예측합니다. 매니저는 늦을 방을 미리 보고, 게스트는 이른 입실을 바로 답을 받습니다.
-          현장 입력은 도어락이, 확인 전화와 문의 응대는 예측이 대신해서 객실 수가 늘어도 사람이 하는 일은 늘지 않습니다.
-        </p>
-      </section>
-
-      <section className={styles.card}>
-        <h2>근거</h2>
-
-        <h3 className={styles.groupTitle}>문제점</h3>
-        {EVIDENCE.map((e) => (
-          <Toggle key={e.title} {...e} />
-        ))}
-        <h3 className={styles.groupTitle}>설계 근거</h3>
-        {DECISIONS.map((e) => (
-          <Toggle key={e.title} {...e} />
-        ))}
-      </section>
-
-      <section className={styles.card}>
-        <h2>시스템 구조</h2>
-        <p className={styles.note}>
-          모든 화면이 <b>같은 계산 하나</b>(입실 가능 시각 예측)를 쓴다. 현장 상태는 사람이 누르지 않고 도어락이 기록하고, AI 는 게스트 문장에서 시각만 읽는다.
-        </p>
-        <div className={styles.scroll}>
-          <svg viewBox={`0 0 ${W} 650`} className={styles.svg} role="img" aria-label="서비스 아키텍처">
-            <defs>
-              <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
-                <path d="M0 0 8 4 0 8z" fill="#9CA3AF" />
-              </marker>
-            </defs>
-            {BANDS.map((b) => (
-              <g key={b.label}>
-                <rect x={140} y={b.y} width={840} height={b.h} rx={12} className={styles.band} />
-                <text x={152} y={b.y + 18} className={styles.bandLabel}>
-                  {b.label}
-                </text>
-              </g>
-            ))}
-            {ARROWS.map(([x1, y1, x2, y2, dashed], i) => (
-              <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} className={dashed ? styles.dash : styles.line} markerEnd="url(#arrow)" />
-            ))}
-            {BOXES.map((b) => (
-              <g key={b.title} className={styles[b.kind ?? "box"]}>
-                <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={8} />
-                <text x={b.x + b.w / 2} y={b.y + (b.sub ? b.h / 2 - 4 : b.h / 2 + 5)} textAnchor="middle" className={styles.t}>
-                  {b.title}
-                </text>
-                {b.sub && (
-                  <text x={b.x + b.w / 2} y={b.y + b.h / 2 + 14} textAnchor="middle" className={styles.s}>
-                    {b.sub}
-                  </text>
-                )}
-              </g>
-            ))}
-          </svg>
-        </div>
-      </section>
-
-      <div className={styles.grid}>
-        <section className={styles.card}>
-          <h2>사용자 권한</h2>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>역할</th>
-                <th>권한</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ROLES.map((r) => (
-                <tr key={r.value}>
-                  <td>
-                    <strong>{r.label}</strong>
-                  </td>
-                  <td>{r.who}</td>
-                </tr>
+      <Step {...STEPS[0]!}>
+          <section className={`${styles.card} ${styles.problem}`}>
+            <p className={styles.goal}>
+              <span>목표</span>
+              <b>객실이 늘어도 사람을 늘리지 않는다</b>
+            </p>
+            <span className={styles.eyebrow}>문제 정의</span>
+            <p className={styles.statement}>
+              판매된 입실 시각까지 방을 되돌려 놓을 수 있는지,
+              <br />
+              늦기 전에 판단할 정보가 시스템에 없습니다.
+            </p>
+            <p className={styles.sub}>
+              숙박은 날짜로 팔리지만 &lsquo;15:00에 문을 열면 깨끗한 방&rsquo;이라는 시각으로 약속됩니다. 11:00 퇴실부터 15:00 입실까지 방의 상태는 예약 시스템 밖에 있고,
+              무인 운영이라 늦은 방은 게스트가 문 앞에서 먼저 발견합니다.
+            </p>
+            <dl className={styles.loss}>
+              {LOSSES.map(([who, what]) => (
+                <div key={who}>
+                  <dt>{who}</dt>
+                  <dd>{what}</dd>
+                </div>
               ))}
-              <tr>
-                <td>
-                  <strong>시스템</strong>
-                </td>
-                <td>PMS 예약 적재, 도어락 출입 기록 (서비스 토큰만, 화면 없음)</td>
-              </tr>
-            </tbody>
-          </table>
-          <p className={styles.note}>막는 곳은 두 곳: 화면 서버(BFF)가 역할별 허용 목록으로 한 번, 백엔드가 @Allow 로 한 번 더.</p>
-        </section>
+            </dl>
+            <p className={styles.answer}>
+              <b>해결 방안</b> 방마다 &lsquo;입실 가능 시각&rsquo;을 예측합니다. 매니저는 늦을 방을 미리 보고, 게스트는 이른 입실을 바로 답을 받습니다.
+              현장 입력은 도어락이, 확인 전화와 문의 응대는 예측이 대신해서 객실 수가 늘어도 사람이 하는 일은 늘지 않습니다.
+            </p>
+          </section>
+          <section className={styles.card}>
+            <h2>근거</h2>
 
-        <section className={styles.card}>
-          <h2>규모 추정</h2>
-          <dl className={styles.facts}>
-            <div>
-              <dt>하루 객실 준비</dt>
-              <dd>약 1,600건 (3,600실, 점유 80%, 평균 1.8박)</dd>
-            </div>
-            <div>
-              <dt>현장 기록</dt>
-              <dd>하루 4,800건, 최대 초당 0.3건 (도어락)</dd>
-            </div>
-            <div>
-              <dt>화면 조회</dt>
-              <dd>10초 폴링, 평균 16 / 최대 약 50 요청/초</dd>
-            </div>
-            <div>
-              <dt>서버</dt>
-              <dd>ECS 태스크 1–2개, 작은 RDS 하나, 캐시 없음</dd>
-            </div>
-            <div>
-              <dt>데이터</dt>
-              <dd>1년 약 250만 행, 1–2GB</dd>
-            </div>
-          </dl>
-        </section>
-      </div>
-
-      <DataModel />
-
-      <section className={styles.card}>
-        <h2>예외 상황 대응</h2>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>상황</th>
-              <th>대응</th>
-              <th>처리</th>
-            </tr>
-          </thead>
-          <tbody>
-            {EXCEPTIONS.map(([what, how, by]) => (
-              <tr key={what}>
-                <td>{what}</td>
-                <td>{how}</td>
-                <td className={styles.muted}>{by}</td>
-              </tr>
+            <h3 className={styles.groupTitle}>문제점</h3>
+            {EVIDENCE.map((e) => (
+              <Toggle key={e.title} {...e} />
             ))}
-          </tbody>
-        </table>
-      </section>
+            <h3 className={styles.groupTitle}>설계 근거</h3>
+            {DECISIONS.map((e) => (
+              <Toggle key={e.title} {...e} />
+            ))}
+          </section>
+      </Step>
+      <Step {...STEPS[1]!}>
+        <Plain {...FEATURE} />
+      </Step>
+      <Step {...STEPS[2]!}>
+        <Plain {...METRICS} />
+          <section className={styles.card}>
+            <h2>규모 추정</h2>
+            <dl className={styles.facts}>
+              <div>
+                <dt>하루 객실 준비</dt>
+                <dd>약 1,600건 (3,600실, 점유 80%, 평균 1.8박)</dd>
+              </div>
+              <div>
+                <dt>현장 기록</dt>
+                <dd>하루 4,800건, 최대 초당 0.3건 (도어락)</dd>
+              </div>
+              <div>
+                <dt>화면 조회</dt>
+                <dd>10초 폴링, 평균 16 / 최대 약 50 요청/초</dd>
+              </div>
+              <div>
+                <dt>서버</dt>
+                <dd>ECS 태스크 1–2개, 작은 RDS 하나, 캐시 없음</dd>
+              </div>
+              <div>
+                <dt>데이터</dt>
+                <dd>1년 약 250만 행, 1–2GB</dd>
+              </div>
+            </dl>
+          </section>
+      </Step>
+      <Step {...STEPS[3]!}>
+          <DataModel />
+      </Step>
+      <Step {...STEPS[4]!}>
+          <section className={styles.card}>
+            <h2>시스템 구조</h2>
+            <p className={styles.note}>
+              모든 화면이 <b>같은 계산 하나</b>(입실 가능 시각 예측)를 쓴다. 현장 상태는 사람이 누르지 않고 도어락이 기록하고, AI 는 게스트 문장에서 시각만 읽는다.
+            </p>
+            <div className={styles.scroll}>
+              <svg viewBox={`0 0 ${W} 650`} className={styles.svg} role="img" aria-label="서비스 아키텍처">
+                <defs>
+                  <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                    <path d="M0 0 8 4 0 8z" fill="#9CA3AF" />
+                  </marker>
+                </defs>
+                {BANDS.map((b) => (
+                  <g key={b.label}>
+                    <rect x={140} y={b.y} width={840} height={b.h} rx={12} className={styles.band} />
+                    <text x={152} y={b.y + 18} className={styles.bandLabel}>
+                      {b.label}
+                    </text>
+                  </g>
+                ))}
+                {ARROWS.map(([x1, y1, x2, y2, dashed], i) => (
+                  <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} className={dashed ? styles.dash : styles.line} markerEnd="url(#arrow)" />
+                ))}
+                {BOXES.map((b) => (
+                  <g key={b.title} className={styles[b.kind ?? "box"]}>
+                    <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={8} />
+                    <text x={b.x + b.w / 2} y={b.y + (b.sub ? b.h / 2 - 4 : b.h / 2 + 5)} textAnchor="middle" className={styles.t}>
+                      {b.title}
+                    </text>
+                    {b.sub && (
+                      <text x={b.x + b.w / 2} y={b.y + b.h / 2 + 14} textAnchor="middle" className={styles.s}>
+                        {b.sub}
+                      </text>
+                    )}
+                  </g>
+                ))}
+              </svg>
+            </div>
+          </section>
+          <section className={styles.card}>
+            <h2>사용자 권한</h2>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>역할</th>
+                  <th>권한</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ROLES.map((r) => (
+                  <tr key={r.value}>
+                    <td>
+                      <strong>{r.label}</strong>
+                    </td>
+                    <td>{r.who}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td>
+                    <strong>시스템</strong>
+                  </td>
+                  <td>PMS 예약 적재, 도어락 출입 기록 (서비스 토큰만, 화면 없음)</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className={styles.note}>막는 곳은 두 곳: 화면 서버(BFF)가 역할별 허용 목록으로 한 번, 백엔드가 @Allow 로 한 번 더.</p>
+          </section>
+
+          <section className={styles.card}>
+            <h2>예외 상황 대응</h2>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>상황</th>
+                  <th>대응</th>
+                  <th>처리</th>
+                </tr>
+              </thead>
+              <tbody>
+                {EXCEPTIONS.map(([what, how, by]) => (
+                  <tr key={what}>
+                    <td>{what}</td>
+                    <td>{how}</td>
+                    <td className={styles.muted}>{by}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+      </Step>
+      <Step {...STEPS[5]!}>
+        <Plain {...DESIGN} />
+      </Step>
+      <Step {...STEPS[6]!}>
+        <Plain {...BUILD} />
+      </Step>
+      <Step {...STEPS[7]!}>
+        <Plain {...VERIFY} />
+      </Step>
     </div>
+  );
+}
+
+interface StepProps {
+  no: string;
+  title: string;
+  summary: string;
+  work: [string, string][];
+  children: ReactNode;
+}
+
+function Step({ no, title, summary, work, children }: StepProps) {
+  const [open, setOpen] = useState(no === "01");
+  return (
+    <div className={`${styles.step} ${open ? styles.toggleOpen : ""}`}>
+      <button className={styles.stepHead} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className={styles.stepNo}>{no}</span>
+        <span className={styles.stepText}>
+          <strong>{title}</strong>
+          <small>{summary}</small>
+        </span>
+        <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden>
+          <path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <div className={styles.toggleBody}>
+        <div className={styles.stepBody}>
+          {children}
+          <section className={styles.card}>
+            <h2>작업 방식</h2>
+            <dl className={styles.work}>
+              {work.map(([tool, how]) => (
+                <div key={tool}>
+                  <dt>{tool}</dt>
+                  <dd>{how}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Plain({ title, lead, points }: { title: string; lead: string; points: string[] }) {
+  return (
+    <section className={styles.card}>
+      <h2>{title}</h2>
+      <p className={styles.note}>{lead}</p>
+      <ul className={styles.plain}>
+        {points.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -273,6 +343,138 @@ function Toggle({ title, summary, points, sources }: Item) {
     </div>
   );
 }
+
+const STEPS: Omit<StepProps, "children">[] = [
+  {
+    no: "01",
+    title: "문제 정의",
+    summary: "실제 자료로 숙박업과 핸디즈의 문제를 한 문장으로",
+    work: [
+      ["웹 검색, 웹 페이지 읽기", "공고, 회사 인터뷰, 실적 기사, 소비자원 통계, 인력난 조사를 출처와 함께 모았습니다. 공개 자료로 확인하지 못한 것은 미확인으로 따로 표시했습니다."],
+      ["Claude in Chrome", "핸디즈 고객 안내와 어반스테이 판매 페이지를 직접 열어 체크인 가이드 시각, 이른 입실 규정 같은 운영 조건을 확인했습니다."],
+      ["판단", "후보 문제를 근거 강도로 줄 세우고 가장 단단한 객실 준비 지연으로 고정했습니다. 목표는 객실이 늘어도 사람을 늘리지 않는 것으로 정했습니다."],
+    ],
+  },
+  {
+    no: "02",
+    title: "기능 선택",
+    summary: "기능 하나로 좁히기",
+    work: [
+      ["비교표", "후보 네 개를 근거, 핸디즈 맥락, AI 필요성, 구현 난이도로 한 표에 놓고 비교했습니다. 결정은 사람이 하고 AI 는 비교표만 만들었습니다."],
+      ["범위 축소", "먼저 만들었던 기능 일곱 개를 화면, API, DB, 스크립트에서 걷어내고 하나만 남겼습니다. 뺀 이유는 문서에 남겼습니다."],
+    ],
+  },
+  {
+    no: "03",
+    title: "지표",
+    summary: "성공을 무엇으로 재는가, 규모는 얼마인가",
+    work: [
+      ["가정 명시", "하루 1,600건 같은 숫자는 객실 수, 점유율, 평균 숙박일로 직접 계산하고 가정값임을 표시했습니다."],
+      ["측정 장치", "예측이 맞았는지 재려고 퇴실 확인 시점의 예측을 저장하는 열을 먼저 설계했습니다. 지표를 정한 뒤 데이터를 정했습니다."],
+    ],
+  },
+  {
+    no: "04",
+    title: "데이터",
+    summary: "저장하는 사실과 매번 계산하는 값",
+    work: [
+      ["Flyway", "스키마 변경은 새 마이그레이션 파일로만 합니다. 이 규칙을 CLAUDE.md 에 적어 두었고, 리뷰 단계에서 적용된 파일이 수정된 것을 잡아 되돌렸습니다."],
+      ["경계", "마감과 위험도는 저장하지 않습니다. 예약이 바뀌어도 동기화 코드가 필요 없게 하는 결정입니다."],
+    ],
+  },
+  {
+    no: "05",
+    title: "구조",
+    summary: "시스템, 권한, 예외 상황",
+    work: [
+      ["Swagger", "springdoc 으로 API 를 문서화하고 설정의 API 문서 메뉴에서 바로 호출할 수 있게 했습니다."],
+      ["이중 권한", "화면 서버의 허용 목록과 백엔드 @Allow 를 함께 둡니다. 브라우저는 토큰과 역할 헤더를 만들 수 없습니다."],
+      ["예외 시뮬레이션", "현장 실수(잠깐 나옴, 재입실, 퇴실 기록 누락, 다른 직원 출입)를 시뮬레이터에 넣어 재생하고, 처리 결과를 변경 기록에서 확인했습니다."],
+    ],
+  },
+  {
+    no: "06",
+    title: "디자인",
+    summary: "기준을 측정해서 토큰으로",
+    work: [
+      ["Claude in Chrome", "어반스테이 사이트의 계산된 스타일(글자 굵기, 버튼 높이, 모서리)을 브라우저에서 측정해 디자인 토큰으로 옮겼습니다."],
+      ["참고 코드", "가다 백오피스 저장소의 표, 태그, 레이아웃 코드를 읽어 구조를 맞췄습니다."],
+      ["unslop-anything", "AI 가 만든 화면에 흔한 패턴(색 띠, 그라데이션, 과한 장식)을 탐지기로 검사해 걷어냈습니다."],
+    ],
+  },
+  {
+    no: "07",
+    title: "구현",
+    summary: "규칙을 먼저 고정하고 만들기",
+    work: [
+      ["CLAUDE.md", "범위(기능 하나), 이름, 디자인, 코드, 완료 조건을 먼저 규칙으로 고정했습니다. AI 가 매 작업에서 같은 기준을 따르게 하는 장치입니다."],
+      ["순수 도메인", "작업 순번과 예측 계산은 프레임워크 없는 순수 코드로 두고 단위 테스트로 고정했습니다."],
+      ["AI 경계", "게스트 응답의 AI 는 문장에서 시각만 읽습니다. 숫자는 항상 백엔드 계산이고, AI 문장의 시각이 계산과 다르면 버리고 규칙 답변을 씁니다."],
+    ],
+  },
+  {
+    no: "08",
+    title: "검증",
+    summary: "테스트, 코드 리뷰, 화면 확인",
+    work: [
+      ["테스트", "백엔드 통합과 단위 테스트, 프런트 타입 검사와 테스트, Python 테스트와 ruff 를 Docker 로 돌립니다. GitHub Actions 에서도 같은 검사를 합니다."],
+      ["/code-review 스킬", "변경 전체를 리뷰해 6건을 찾았습니다. 드롭다운 스크롤 닫힘, 적용된 마이그레이션 수정, 늦은 퇴실 게스트 퇴실 처리, 다른 직원 퇴실로 완료, 데모 API 권한 누락, 시뮬레이터 중복 출입. 모두 고치고 테스트를 추가했습니다."],
+      ["브라우저 확인", "내장 브라우저와 Claude in Chrome 으로 1440, 1024, 390 폭에서 화면을 열어 확인했습니다."],
+    ],
+  },
+];
+
+const FEATURE = {
+  title: "남긴 기능: 입실 가능 시각 예측",
+  lead: "같은 계산 하나를 매니저, 현장, 게스트가 씁니다.",
+  points: [
+    "매니저: 마감보다 늦을 객실을 미리 보고 순서나 객실을 바꿉니다.",
+    "현장: 도어락이 상태를 기록하므로 입력할 것이 없습니다.",
+    "게스트: 이른 입실을 물으면 같은 예측으로 바로 답을 받고, 그 요청은 객실 준비 현황의 해당 객실에 표시됩니다.",
+    "날짜를 넘겨 지난 날의 결과와 변경 기록을 다시 봅니다.",
+    "뺀 것: 오너 정산 설명(정산 규칙 원문 미확인), 오버부킹 감지(근거 약함), 지표 대시보드, 점검 단계.",
+  ],
+};
+
+const METRICS = {
+  title: "지표",
+  lead: "목표(객실이 늘어도 사람을 늘리지 않는다)를 재는 숫자입니다.",
+  points: [
+    "정시 준비율: 입실 시각 전에 준비된 객실 비율. 주 지표입니다.",
+    "완료 시각 예측 오차: 퇴실 때 예측한 완료 시각과 실제의 차이(중앙값). 예측을 믿어도 되는지 봅니다.",
+    "이른 입실 자동 답변율: 사람 없이 답한 문의 비율. 응대 인력이 객실 수에 비례하지 않는지 봅니다.",
+    "화면에는 매니저가 바로 움직일 숫자(정시 준비율, 지연 예상, 빠듯함, 이른 입실 요청)만 두고, 예측 오차와 자동 답변율은 운영 지표로 따로 집계합니다.",
+  ],
+};
+
+const DESIGN = {
+  title: "디자인 기준",
+  lead: "글자와 버튼은 어반스테이, 레이아웃과 표, 태그는 가다 백오피스를 따릅니다.",
+  points: [
+    "바탕은 흰색과 회색, 글자는 #111. 색은 태그 안에만 씁니다.",
+    "움직임은 순서, 상태, 숫자가 바뀔 때만 씁니다. 움직임 줄이기 설정을 따릅니다.",
+    "390, 1024, 1440 폭에서 확인합니다. 컴포넌트는 디자인 시스템 화면에 모읍니다.",
+  ],
+};
+
+const BUILD = {
+  title: "구현",
+  lead: "Kotlin, Spring Boot, PostgreSQL 백엔드와 Next.js 화면, Python 운영 스크립트입니다.",
+  points: [
+    "도어락 출입 기록으로 상태를 바꾸고, 수동 기록은 사유와 함께 보정용으로만 둡니다.",
+    "브라우저 요청은 모두 화면 서버(BFF)를 거칩니다. 토큰과 수정자는 서버가 채웁니다.",
+    "docker compose 한 번으로 DB, 백엔드, 화면, 데모 데이터까지 올라옵니다.",
+  ],
+};
+
+const VERIFY = {
+  title: "검증",
+  lead: "같은 하루를 청소 순서만 바꿔 20번 다시 돌려 비교했습니다.",
+  points: [
+    "정시 준비율: 객실 번호순 76.8%, 작업 순번 91.8%. 20번 중 개선 19번, 동일 1번, 악화 0번.",
+    "현장 실수를 섞은 재생에서도 상태가 잘못 바뀌지 않는지 변경 기록으로 확인합니다.",
+  ],
+};
 
 const EXCEPTIONS: [string, string, string][] = [
   ["비품을 가지러 잠깐 나옴", "기준 시간 절반 미만 체류는 완료로 보지 않음", "자동"],

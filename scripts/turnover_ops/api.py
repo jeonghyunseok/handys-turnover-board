@@ -100,6 +100,12 @@ class TurnoverApi:
     def door_event(self, room_id: int, kind: str, staff_name: str | None = None) -> dict:
         return self._request("POST", "/api/doorlock/events", {"roomId": room_id, "kind": kind, "staffName": staff_name})
 
+    def arrivals(self, property_id: int, day: date) -> list[dict]:
+        return self._request("GET", f"/api/demo/properties/{property_id}/arrivals?date={day.isoformat()}")
+
+    def ask(self, reservation_code: str, message: str) -> dict:
+        return self._request("POST", "/api/guest/assistant", {"reservationCode": reservation_code, "message": message})
+
     def set_clock(self, now: datetime) -> dict:
         return self._request("PUT", "/api/demo/clock", {"now": _iso(now)})
 

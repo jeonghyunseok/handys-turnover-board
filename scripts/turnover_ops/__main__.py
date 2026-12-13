@@ -50,9 +50,10 @@ def cmd_load(args) -> int:
     return 0 if not (parsed.errors or result["rejected"]) else 2
 
 
-def _seed_day(api: TurnoverApi, code: str, day: date, seed: int, *, quiet: bool = False) -> dict:
+def _seed_day(api: TurnoverApi, code: str, day: date, seed: int, *, quiet: bool = False, reset: bool = True) -> dict:
     prop = api.property_by_code(code)
-    api.reset(prop["id"])
+    if reset:
+        api.reset(prop["id"])
     rows = sample_data.generate_day(code, api.rooms(prop["id"]), day, seed=seed)
     result = api.import_reservations(rows)
     if not quiet:
@@ -63,7 +64,7 @@ def _seed_day(api: TurnoverApi, code: str, day: date, seed: int, *, quiet: bool 
 def cmd_simulate(args) -> int:
     api = _api(args)
     if not args.keep:
-        _seed_day(api, args.property, args.date, args.seed)
+        _seed_day(api, args.property, args.date, args.seed, reset=not args.append)
     sim = DaySimulation(
         api,
         args.property,
@@ -162,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--keep", action="store_true", help="초기화·샘플 적재 없이 현재 데이터로 실행")
     p.add_argument("--until", default="17:00", help="이 시각(HH:MM)에서 멈춤. 화면 데모용으로 하루 중간에 세울 때 사용")
     p.add_argument("--quiet", action="store_true")
+    p.add_argument("--append", action="store_true", help="기존 데이터를 지우지 않고 이 날짜 예약을 추가")
     p.add_argument("--mistakes", action="store_true", help="현장 실수와 출입 예외를 섞어 재생")
     p.set_defaults(func=cmd_simulate)
 

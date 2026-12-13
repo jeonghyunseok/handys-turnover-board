@@ -93,20 +93,23 @@ class DoorLockAndAccessIntegrationTest {
 
     @Test
     fun `현장 실수와 예외는 상태를 바꾸지 않거나 이유를 남긴다`() {
-        clock.set(kst("10:30")); assertTrue(door("STAFF_ENTER", "김하늘")["ignored"].asText().contains("전 직원 입실"))
+        clock.set(kst("10:30")); assertTrue(door("STAFF_ENTER", "김하늘")["ignored"].asText().contains("직원 입실"))
         assertEquals("WAITING_CHECKOUT", room301()["status"].asText())
 
         clock.set(kst("11:20")); assertTrue(door("STAFF_ENTER", "모르는사람")["ignored"].asText().contains("미등록"))
         assertEquals("WAITING_CHECKOUT", room301()["status"].asText())
 
-        clock.set(kst("11:25")); assertEquals("START_CLEANING", door("STAFF_ENTER", "김하늘")["applied"].asText())
+        clock.set(kst("11:35")); assertEquals("START_CLEANING", door("STAFF_ENTER", "김하늘")["applied"].asText())
+
+        clock.set(kst("12:30")); assertTrue(door("STAFF_EXIT", "박서연")["ignored"].asText().contains("아닌 직원 퇴실"))
+        assertEquals("CLEANING", room301()["status"].asText())
         assertEquals("CLEANING", room301()["status"].asText())
 
         val id = room301()["id"].asLong()
         val events = om.readTree(mvc.get("/api/turnovers/$id") { header("X-Actor-Role", "MANAGER") }.andReturn().response.contentAsString)["events"]
         val notes = events.map { "${it["type"].asText()}:${it["note"].asText()}" }
         assertTrue(notes.any { it.startsWith("CHECK_OUT:게스트 퇴실 기록 없음") }, notes.toString())
-        assertEquals(2, events.count { it["type"].asText() == "DOOR_ALERT" })
+        assertEquals(3, events.count { it["type"].asText() == "DOOR_ALERT" })
     }
 
     @Test

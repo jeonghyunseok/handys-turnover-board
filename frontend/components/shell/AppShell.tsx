@@ -20,6 +20,10 @@ interface Shell {
   properties: Property[];
   propertyId: number | null;
 
+  date: string | null;
+  today: string | null;
+  setDate: (d: string | null) => void;
+
   board: Board | null;
   boardError: string | null;
   boardLoading: boolean;
@@ -84,7 +88,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [propertyId]);
 
   const seesBoard = role === "ADMIN" || role === "MANAGER";
-  const board = usePolling(async () => (ready && seesBoard && propertyId ? api.board(propertyId) : null), [ready, seesBoard, propertyId], 10_000);
+  const [date, setDate] = useState<string | null>(null);
+  const [today, setToday] = useState<string | null>(null);
+  const board = usePolling(async () => (ready && seesBoard && propertyId ? api.board(propertyId, date ?? undefined) : null), [ready, seesBoard, propertyId, date], 10_000);
+  useEffect(() => {
+    if (board.data && date === null) setToday(board.data.date);
+  }, [board.data, date]);
 
   function toggleNav() {
     if (window.matchMedia("(max-width: 1024px)").matches) return setNavOpen(true);
@@ -124,6 +133,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         actor: session.actor,
         properties,
         propertyId,
+        date,
+        today,
+        setDate: (d) => setDate(d === today ? null : d),
         board: board.data,
         boardError: board.error,
         boardLoading: board.loading,
@@ -186,7 +198,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   />
                 </span>
               )}
-              {seesBoard && <Alerts board={board.data} onOpen={setDrawerId} />}
+              {seesBoard && <Alerts board={date ? null : board.data} onOpen={setDrawerId} />}
               <Select label="사용자" value={keyOf(session)} options={users} onChange={switchUser} align="right" />
             </div>
           </header>
@@ -239,7 +251,7 @@ const PURPOSE: Record<string, string> = {
   "객실 준비 현황": "입실 시각까지 못 끝낼 객실을 미리 찾아 조치",
   "청소 작업": "치울 순서, 상태는 도어락이 자동 기록",
   "변경 기록": "누가 언제 무엇을 바꿨는지",
-  "이른 입실 문의": "게스트에게 일찍 들어올 수 있는 시각 안내",
+  "게스트 화면": "게스트가 보는 이른 입실 안내, 요청은 객실 준비 현황에 표시",
   "서비스 구조": "문제 정의, 근거, 시스템과 데이터 설계",
   "디자인 시스템": "화면에 쓰는 색, 글자, 컴포넌트",
   "API 문서": "백엔드 API를 직접 호출",

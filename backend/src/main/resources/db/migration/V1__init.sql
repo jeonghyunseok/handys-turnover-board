@@ -1,3 +1,4 @@
+-- 지점
 create table property (
     id          bigserial primary key,
     code        varchar(40)  not null unique,
@@ -5,6 +6,7 @@ create table property (
     timezone    varchar(40)  not null default 'Asia/Seoul'
 );
 
+-- 객실
 create table room (
     id          bigserial primary key,
     property_id bigint      not null references property (id),
@@ -14,6 +16,7 @@ create table room (
     unique (property_id, number)
 );
 
+-- 하우스키퍼
 create table housekeeper (
     id          bigserial primary key,
     property_id bigint      not null references property (id),
@@ -21,6 +24,7 @@ create table housekeeper (
     unique (property_id, name)
 );
 
+-- PMS 에서 적재된 예약 (external_id 기준 upsert)
 create table reservation (
     id           bigserial primary key,
     external_id  varchar(64)  not null unique,
@@ -37,6 +41,7 @@ create table reservation (
 create index idx_reservation_room_period on reservation (room_id, check_in_at, check_out_at) where status = 'CONFIRMED';
 create index idx_reservation_property_checkout on reservation (property_id, check_out_at) where status = 'CONFIRMED';
 
+-- 객실 턴오버: outbound 예약 1건당 1개
 create table turnover (
     id                      bigserial primary key,
     property_id             bigint      not null references property (id),
@@ -59,6 +64,7 @@ create table turnover (
 create index idx_turnover_property_date on turnover (property_id, business_date);
 create index idx_turnover_active on turnover (business_date) where status <> 'READY';
 
+-- 턴오버 이력 (append-only)
 create table turnover_event (
     id          bigserial primary key,
     turnover_id bigint      not null references turnover (id),

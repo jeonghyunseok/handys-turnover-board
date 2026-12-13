@@ -48,7 +48,7 @@ function matchOwner(t: Turnover, owner: string) {
   return t.assignee === owner;
 }
 
-export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: string }) {
+export function RoomTable({ turnovers, now, only, onlyKey = "" }: { turnovers: Turnover[]; now: string; only?: (t: Turnover) => boolean; onlyKey?: string }) {
   const [filter, setFilter] = useState<string>("ALL");
   const [status, setStatus] = useState<TurnoverStatus | "ALL">("ALL");
   const [query, setQuery] = useState("");
@@ -57,7 +57,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
 
   const rows = useMemo(() => {
     const q = query.trim();
-    const list = turnovers.filter((t) => (filter === "ALL" || judge(t).label === filter) && (status === "ALL" || t.status === status) && matchOwner(t, owner) && (!q || t.room.number.includes(q)));
+    const list = turnovers.filter((t) => (!only || only(t)) && (filter === "ALL" || judge(t).label === filter) && (status === "ALL" || t.status === status) && matchOwner(t, owner) && (!q || t.room.number.includes(q)));
     if (sort.key === "risk") return sort.dir === 1 ? list : [...list].reverse();
     const get = SORTERS[sort.key];
     return [...list].sort((a, b) => {
@@ -65,7 +65,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
       const y = get(b);
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
     });
-  }, [turnovers, filter, status, owner, query, sort]);
+  }, [turnovers, filter, status, owner, query, sort, only]);
 
   const judgeCounts = new Map<string, number>();
   turnovers.forEach((t) => judgeCounts.set(judge(t).label, (judgeCounts.get(judge(t).label) ?? 0) + 1));
@@ -86,7 +86,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
   const ownerOptions = [{ value: "ALL", label: "전체" }, { value: "NONE", label: "미배정" }, ...owners.map((o) => ({ value: o, label: o }))];
   const search = <input className={styles.input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="객실 번호" aria-label="객실 번호 검색" inputMode="numeric" />;
 
-  const paged = usePage(rows, 10, `${filter}|${status}|${owner}|${query}|${sort.key}|${sort.dir}`);
+  const paged = usePage(rows, 10, `${onlyKey}|${filter}|${status}|${owner}|${query}|${sort.key}|${sort.dir}`);
   const ref = useFlip<HTMLTableElement>([paged.slice.map((t) => t.id).join(",")]);
   const cardsRef = useFlip<HTMLUListElement>([paged.slice.map((t) => t.id).join(",")]);
   const { openTurnover } = useShell();
@@ -184,6 +184,7 @@ export function RoomTable({ turnovers, now }: { turnovers: Turnover[]; now: stri
               </span>
               <span className={styles.cardFacts}>
                 <span>입실 {hhmm(t.nextCheckInAt)}</span>
+                {t.earlyRequest && <EarlyNote r={t.earlyRequest} />}
                 <span>
                   예상 <b>{t.status === "READY" ? hhmm(t.readyAt) : hhmm(t.risk.projectedReadyAt)}</b>
                 </span>
@@ -227,7 +228,10 @@ function Row({ t, now, onOpen }: { t: Turnover; now: string; onOpen: () => void 
         <td>
           <Tag tone={STATUS_TONE[t.status]}>{t.statusLabel}</Tag>
         </td>
-        <td className={styles.num}>{hhmm(t.nextCheckInAt)}</td>
+        <td className={styles.num}>
+          {hhmm(t.nextCheckInAt)}
+          {t.earlyRequest && <EarlyNote r={t.earlyRequest} />}
+        </td>
         <td className={`${styles.num} ${styles.strong}`}>{ready ? hhmm(t.readyAt) : hhmm(t.risk.projectedReadyAt)}</td>
         <td className={styles.num}>{ready ? "-" : duration(t.risk.slackMinutes)}</td>
         <td className={styles.num}>{t.priority ?? "-"}</td>
@@ -239,5 +243,15 @@ function Row({ t, now, onOpen }: { t: Turnover; now: string; onOpen: () => void 
         </tr>
       )}
     </tbody>
+  );
+}
+
+function EarlyNote({ r }: { r: NonNullable<Turnover["earlyRequest"]> }) {
+  const staff = r.handledBy === "STAFF";
+  return (
+    <span className={styles.early} title={r.answerLabel}>
+      <Tag tone={staff ? "warn" : "info"}>{staff ? "직원 확인" : `요청 ${hhmm(r.requestedAt)}`}</Tag>
+      {!staff && r.offeredAt && r.offeredAt !== r.requestedAt && <small>안내 {hhmm(r.offeredAt)}</small>}
+    </span>
   );
 }

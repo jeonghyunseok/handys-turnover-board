@@ -1,21 +1,130 @@
 "use client";
 
+import { useState } from "react";
 import { RoomTable } from "@/components/RoomTable";
 import { useShell } from "@/components/shell/AppShell";
+import { DateNav } from "@/components/ui/DateNav";
 import { BoardSkeleton, Spinner } from "@/components/ui/Loading";
 import { Stat } from "@/components/ui/Stat";
-import { hhmm, longDate } from "@/lib/format";
+import { judge } from "@/components/ui/Tag";
+import { hhmm } from "@/lib/format";
+import type { Turnover } from "@/lib/types";
 import styles from "./board.module.css";
 
+type Focus = "decided" | "late" | "tight" | "early";
+
+const ONLY: Record<Focus, (t: Turnover) => boolean> = {
+  decided: (t) =>
+    ["정시 완료", "늦게 완료", "마감 지남"].includes(judge(t).label),
+  late: (t) => ["늦음", "마감 지남", "늦게 완료"].includes(judge(t).label),
+  tight: (t) => judge(t).label === "빠듯함",
+  early: (t) => !!t.earlyRequest,
+};
+
 export default function BoardPage() {
-  const { board, boardError, boardLoading } = useShell();
+  const { board, boardError, boardLoading, date, today } = useShell();
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const toggle = (k: Focus) => setFocus((f) => (f === k ? null : k));
   const s = board?.summary;
+  const past = !!date && !!today && date < today;
+  const tight =
+    board?.turnovers.filter((t) => judge(t).label === "빠듯함").length ?? 0;
+  const requests = board?.turnovers.filter((t) => t.earlyRequest) ?? [];
+  const staffCheck = requests.filter(
+    (t) => t.earlyRequest?.handledBy === "STAFF",
+  ).length;
+
+  const late = (t: Turnover) => ONLY.late(t);
+  const cards: {
+    key: Focus;
+    count: number;
+    stat: Parameters<typeof Stat>[0];
+  }[] =
+    !board || !s
+      ? []
+      : [
+          {
+            key: "decided",
+            count: board.turnovers.filter(ONLY.decided).length,
+            stat: {
+              label: "정시 준비율",
+              value: s.decided ? (s.onTime / s.decided) * 100 : null,
+              unit: "%",
+              digits: 1,
+              tone: s.decided && s.onTime < s.decided ? "warn" : "success",
+              note: s.decided
+                ? `정시 ${s.onTime}실, 판정 ${s.decided}실`
+                : "판정 대상 없음",
+              info: [
+                "준비 마감 전에 입실 가능이 된 객실 비율",
+                "판정: 준비가 끝났거나 마감이 지난 객실",
+              ],
+            },
+          },
+          {
+            key: "late",
+            count: board.turnovers.filter(late).length,
+            stat: {
+              label: past ? "늦게 끝난 객실" : "지연 예상",
+              value: board.turnovers.filter(late).length,
+              unit: "실",
+              tone: board.turnovers.some(late) ? "danger" : "success",
+              note: past
+                ? "마감 뒤 입실 가능"
+                : board.turnovers.some(late)
+                  ? "객실 변경, 게스트 안내 검토"
+                  : "전 객실 마감 내 완료",
+              info: [
+                "예상 완료가 준비 마감보다 늦거나 이미 마감이 지난 객실",
+                "지금 인원과 작업 순번으로 계산",
+              ],
+            },
+          },
+          {
+            key: "tight",
+            count: tight,
+            stat: {
+              label: "빠듯함",
+              value: tight,
+              unit: "실",
+              tone: tight > 0 ? "warn" : "gray",
+              note: `입실 가능 ${s.ready}실`,
+              info: [
+                "여유 60분 이하인 객실",
+                "청소가 조금만 밀려도 늦을 수 있는 객실",
+              ],
+            },
+          },
+          {
+            key: "early",
+            count: requests.length,
+            stat: {
+              label: "이른 입실 요청",
+              value: requests.length,
+              unit: "건",
+              tone: staffCheck > 0 ? "warn" : "info",
+              note:
+                staffCheck > 0 ? `직원 확인 ${staffCheck}건` : "모두 자동 안내",
+              info: [
+                "게스트가 입실 시각보다 일찍 들어올 수 있는지 물은 객실",
+                "같은 예측으로 가능한 시각을 자동 안내",
+              ],
+            },
+          },
+        ];
 
   return (
     <>
       <div className={styles.head}>
+        <DateNav />
         <p>
-          {board ? `${longDate(board.date)} ${hhmm(board.now)} 기준, 하우스키퍼 ${s?.staff}명, 객실 ${s?.total}실` : boardError ? "현황 조회 실패" : "불러오는 중"}
+          {board
+            ? past
+              ? `마감된 날, 하우스키퍼 ${s?.staff}명, 객실 ${s?.total}실`
+              : `${hhmm(board.now)} 기준, 하우스키퍼 ${s?.staff}명, 객실 ${s?.total}실`
+            : boardError
+              ? "현황 조회 실패"
+              : "불러오는 중"}
           {boardLoading && board && <Spinner size={12} />}
         </p>
       </div>
@@ -24,43 +133,43 @@ export default function BoardPage() {
       {board && s && (
         <>
           <section className={styles.stats} aria-label="요약">
-            <Stat
-              label="정시 준비율"
-              value={s.decided ? (s.onTime / s.decided) * 100 : null}
-              unit="%"
-              digits={1}
-              tone={s.decided && s.onTime < s.decided ? "warn" : "success"}
-              note={s.decided ? `정시 ${s.onTime}실, 판정 ${s.decided}실` : "판정 대상 없음"}
-              info={["준비 마감 전에 입실 가능이 된 객실 비율", "판정: 준비가 끝났거나 마감이 지난 객실"]}
-            />
-            <Stat
-              label="지연 예상"
-              value={s.projectedLate}
-              unit="실"
-              tone={s.projectedLate > 0 ? "danger" : "success"}
-              note={s.projectedLate > 0 ? "객실 변경, 게스트 안내 검토" : "전 객실 마감 내 완료"}
-              info={["지금 인원과 작업 순번으로 계산한 예상 완료가 준비 마감보다 늦는 객실 수"]}
-            />
-            <Stat
-              label="완료 시각 예측 오차"
-              value={s.predictionErrorMinutes}
-              prefix="±"
-              unit="분"
-              tone="info"
-              note={s.predictionSamples ? `완료 ${s.predictionSamples}실 중앙값` : "측정 대기"}
-              info={["퇴실 시점에 예측한 완료 시각과 실제 완료 시각의 차이", "작을수록 예측을 믿고 게스트에게 안내 가능", "완료된 객실의 중앙값"]}
-            />
-            <Stat
-              label="이른 입실 자동 답변"
-              value={s.inquiries ? (s.inquiriesByBot / s.inquiries) * 100 : null}
-              unit="%"
-              tone={s.inquiriesHandoff ? "warn" : "gray"}
-              note={s.inquiries ? `문의 ${s.inquiries}건 중 ${s.inquiriesByBot}건 자동, 직원 ${s.inquiriesHandoff}건` : "문의 없음"}
-              info={["게스트 이른 입실 문의 중 직원 없이 바로 답한 비율", "직원 건수는 알림으로 표시"]}
-            />
+            {cards.map((c) => (
+              <div
+                key={c.key}
+                role="button"
+                tabIndex={0}
+                className={`${styles.statButton} ${focus === c.key ? styles.statOn : ""}`}
+                onClick={() => toggle(c.key)}
+                onKeyDown={(e) =>
+                  (e.key === "Enter" || e.key === " ") &&
+                  (e.preventDefault(), toggle(c.key))
+                }
+                aria-pressed={focus === c.key}
+              >
+                <Stat {...c.stat} />
+                <span className={styles.statAction}>
+                  {`${c.count}실 보기`}
+                  <svg width="7" height="11" viewBox="0 0 8 12" aria-hidden>
+                    <path
+                      d="M2 1l4.5 5L2 11"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </div>
+            ))}
           </section>
 
-          <RoomTable turnovers={board.turnovers} now={board.now} />
+          <RoomTable
+            turnovers={board.turnovers}
+            now={board.now}
+            only={focus ? ONLY[focus] : undefined}
+            onlyKey={focus ?? ""}
+          />
         </>
       )}
     </>

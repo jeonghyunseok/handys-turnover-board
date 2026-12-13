@@ -372,3 +372,102 @@
   color: var(--color-text-3);
   white-space: nowrap;
 }
+
+.step {
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-5) var(--space-6);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.stepNo {
+  flex: none;
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  color: var(--color-text-3);
+}
+.stepText {
+  flex: 1;
+  min-width: 0;
+}
+.stepText strong {
+  display: block;
+  font-size: var(--text-16);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.stepText small {
+  font-size: var(--text-13);
+  color: var(--color-text-3);
+}
+.stepHead svg {
+  flex: none;
+  color: var(--color-text-3);
+  transition: transform var(--duration-base) var(--ease-out);
+}
+.toggleOpen > .stepHead svg {
+  transform: rotate(180deg);
+}
+.stepBody {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+  overflow: hidden;
+}
+.toggleOpen .stepBody {
+  padding-bottom: var(--space-4);
+}
+.stepBody .card {
+  background: var(--color-fill);
+  border-color: transparent;
+}
+.work {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+.work div {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: var(--space-4);
+}
+.work dt {
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.work dd {
+  margin: 0;
+  font-size: var(--text-14);
+  line-height: 1.6;
+  color: var(--color-text-2);
+}
+.plain {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-14);
+  line-height: 1.6;
+}
+@media (max-width: 760px) {
+  .work div {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+  .stepHead {
+    padding: var(--space-4);
+  }
+  .stepBody {
+    padding: 0 var(--space-2);
+  }
+}

@@ -46,7 +46,10 @@ export function Select<T extends string | number>({
     if (!open || variant !== "cell") return setFixed(undefined);
     const r = wrap.current!.getBoundingClientRect();
     setFixed({ position: "fixed", top: r.bottom + 4, left: r.left, right: "auto", minWidth: Math.max(r.width, 160), zIndex: 1000 });
-    const close = () => setOpen(false);
+    const close = (ev: Event) => {
+      if (ev.type === "scroll" && list.current?.contains(ev.target as Node)) return;
+      setOpen(false);
+    };
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
     return () => {

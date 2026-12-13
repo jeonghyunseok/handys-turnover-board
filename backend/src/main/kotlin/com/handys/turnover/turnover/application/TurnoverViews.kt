@@ -38,6 +38,14 @@ data class RiskView(
 
 data class ActionView(val action: String, val label: String)
 
+data class EarlyRequestView(
+    val requestedAt: Instant,
+    val answer: String,
+    val answerLabel: String,
+    val offeredAt: Instant?,
+    val handledBy: String,
+)
+
 data class TurnoverView(
     val id: Long,
     val room: RoomView,
@@ -57,6 +65,7 @@ data class TurnoverView(
 
     val deferred: Boolean,
     val version: Long,
+    val earlyRequest: EarlyRequestView? = null,
 ) {
     companion object {
         fun of(t: Turnover, room: Room, outbound: Reservation, inbound: Reservation?, risk: RiskAssessment, plan: PlanMeta) = TurnoverView(

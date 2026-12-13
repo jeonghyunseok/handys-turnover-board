@@ -36,6 +36,7 @@ function turnover(over: Partial<Turnover> = {}, risk: Partial<Turnover["risk"]> 
     },
     readyAt: null,
     cleaningStartedAt: null,
+    earlyRequest: null,
     availableActions: [{ action: "START_CLEANING", label: "청소 시작" }],
     priority: 3,
     queueDelayMinutes: 0,

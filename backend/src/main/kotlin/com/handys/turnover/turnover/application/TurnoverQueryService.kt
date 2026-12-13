@@ -1,5 +1,6 @@
 package com.handys.turnover.turnover.application
 
+import com.handys.turnover.checkin.domain.EarlyCheckInAnswer
 import com.handys.turnover.checkin.domain.EarlyCheckInInquiryRepository
 import com.handys.turnover.checkin.domain.HandledBy
 import com.handys.turnover.common.NotFound
@@ -77,6 +78,11 @@ class TurnoverQueryService(
             day.atStartOfDay(property.zoneId).toInstant(),
             day.plusDays(1).atStartOfDay(property.zoneId).toInstant(),
         )
+        val latestByReservation = inquiries.findByPropertyIdAndAskedAtBetween(
+            propertyId,
+            day.minusDays(7).atStartOfDay(property.zoneId).toInstant(),
+            day.plusDays(1).atStartOfDay(property.zoneId).toInstant(),
+        ).groupBy { it.reservationId }.mapValues { (_, list) -> list.maxBy { it.askedAt } }
 
         return BoardView(
             propertyId = property.id,
@@ -97,7 +103,11 @@ class TurnoverQueryService(
                 inquiriesByBot = asked.count { it.handledBy == HandledBy.BOT },
                 inquiriesHandoff = asked.count { it.handledBy == HandledBy.STAFF },
             ),
-            turnovers = contexts.map { it.toView() },
+            turnovers = contexts.map { ctx ->
+                val view = ctx.toView()
+                val q = ctx.inbound?.let { latestByReservation[it.id] } ?: return@map view
+                view.copy(earlyRequest = EarlyRequestView(q.requestedAt, q.answer.name, ANSWER_LABEL.getValue(q.answer), q.offeredAt, q.handledBy.name))
+            },
         )
     }
 
@@ -119,3 +129,10 @@ class TurnoverQueryService(
 }
 
 private fun median(values: List<Int>): Int? = values.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+
+private val ANSWER_LABEL = mapOf(
+    EarlyCheckInAnswer.AVAILABLE to "가능 안내",
+    EarlyCheckInAnswer.LATER to "늦은 시각 안내",
+    EarlyCheckInAnswer.REGULAR to "정규 입실 안내",
+    EarlyCheckInAnswer.HANDOFF to "직원 확인 필요",
+)
