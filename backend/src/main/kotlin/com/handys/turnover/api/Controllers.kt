@@ -3,6 +3,7 @@ package com.handys.turnover.api
 import com.handys.turnover.access.Allow
 import com.handys.turnover.access.Role
 import com.handys.turnover.common.stripControlChars
+import com.handys.turnover.property.application.HousekeeperCommandService
 import com.handys.turnover.property.application.HousekeeperView
 import com.handys.turnover.property.application.PropertyQueryService
 import com.handys.turnover.property.application.PropertyView
@@ -23,6 +24,7 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 import org.springframework.format.annotation.DateTimeFormat
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -48,15 +50,28 @@ class PropertyController(
     private val queries: TurnoverQueryService,
     private val commands: TurnoverCommandService,
     private val history: HistoryService,
+    private val staff: HousekeeperCommandService,
 ) {
+    @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER, Role.HOUSEKEEPER)
     @GetMapping
     fun list(): List<PropertyView> = properties.list()
 
+    @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER)
     @GetMapping("/{propertyId}/rooms")
     fun rooms(@PathVariable propertyId: Long): List<RoomView> = properties.rooms(propertyId)
 
+    @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER, Role.HOUSEKEEPER)
     @GetMapping("/{propertyId}/housekeepers")
     fun housekeepers(@PathVariable propertyId: Long): List<HousekeeperView> = properties.housekeepers(propertyId)
+
+    @Allow(Role.ADMIN, Role.MANAGER)
+    @PostMapping("/{propertyId}/housekeepers")
+    fun registerHousekeeper(@PathVariable propertyId: Long, @Valid @RequestBody req: HousekeeperRequest): HousekeeperView =
+        staff.register(propertyId, req.name.stripControlChars())
+
+    @Allow(Role.ADMIN, Role.MANAGER)
+    @DeleteMapping("/{propertyId}/housekeepers/{id}")
+    fun deactivateHousekeeper(@PathVariable propertyId: Long, @PathVariable id: Long) = staff.deactivate(propertyId, id)
 
     @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER)
     @GetMapping("/{propertyId}/board")
@@ -87,6 +102,8 @@ class PropertyController(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate,
     ): Map<String, Any> = mapOf("date" to date, "checkouts" to commands.generate(propertyId, date))
 }
+
+data class HousekeeperRequest(@field:NotBlank @field:Size(max = 20) val name: String)
 
 data class AssignRequest(
     @field:Size(max = 50) val assignee: String? = null,

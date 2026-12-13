@@ -32,7 +32,7 @@ class PropertyQueryService(
 
     fun housekeepers(propertyId: Long): List<HousekeeperView> {
         ensureExists(propertyId)
-        return housekeepers.findByPropertyIdOrderByName(propertyId).map { HousekeeperView(it.id, it.name) }
+        return housekeepers.findByPropertyIdAndActiveTrueOrderByName(propertyId).map { HousekeeperView(it.id, it.name) }
     }
 
     private fun ensureExists(propertyId: Long) {

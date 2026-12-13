@@ -81,11 +81,11 @@
 | 비밀값 커밋 | `.env` 나 테스트 토큰이 섞임 | gitleaks 를 전체 이력에 대해 CI 에서 실행 (`.gitleaks.toml` 은 테스트용 값만 허용) |
 | Gradle wrapper 바꿔치기 | `gradle-wrapper.jar` 는 바이너리라 리뷰에서 안 보임 | `gradle/actions/wrapper-validation` |
 | Python 보안 실수 | 표준 라이브러리만 써서 검사기를 안 돌림 | `ruff` 의 bandit(S)·bugbear(B) 규칙을 CI 에서 실행, 예외는 사유와 함께 명시 |
-| 로컬 포트 외부 노출 | `ports: "5432:5432"` 는 모든 인터페이스에 열림 | docker-compose 포트를 `127.0.0.1` 에만 바인딩, 비밀번호·토큰은 `.env` 로 |
+| 로컬 포트 외부 노출 | `ports: "5432:5432"` 는 모든 인터페이스에 열림 | docker-compose 포트를 `127.0.0.1` 에만 바인딩. DB 비밀번호와 API 토큰은 저장소에 두지 않고 첫 실행 때 `secrets` 컨테이너가 무작위로 만들어 볼륨에만 둔다 |
 
 ## 직접 확인하는 방법
 
-백엔드를 토큰과 함께 띄운 뒤 (`API_TOKEN=local-dev-token CLOCK_MODE=demo ./gradlew bootRun`):
+백엔드를 토큰과 함께 띄운 뒤 (`API_TOKEN=<임의 값> CLOCK_MODE=demo ./gradlew bootRun`):
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" localhost:8080/api/properties

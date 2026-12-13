@@ -74,7 +74,7 @@ class DoorLockService(
         val action = when (e.kind!!) {
             DoorEventKind.GUEST_EXIT -> TurnoverAction.CHECK_OUT.takeIf { t.status == TurnoverStatus.WAITING_CHECKOUT }
             DoorEventKind.STAFF_ENTER -> {
-                if (housekeepers.findByPropertyIdOrderByName(t.propertyId).none { it.name == staff }) {
+                if (housekeepers.findByPropertyIdAndActiveTrueOrderByName(t.propertyId).none { it.name == staff }) {
                     return alert(t, staff, now, "미등록 직원 코드 입실")
                 }
                 when (t.status) {

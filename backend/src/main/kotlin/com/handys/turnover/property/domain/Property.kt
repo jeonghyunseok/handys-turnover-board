@@ -49,6 +49,8 @@ class Housekeeper(
     val propertyId: Long,
     @Column(nullable = false)
     val name: String,
+    @Column(nullable = false)
+    var active: Boolean = true,
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0,
 )
@@ -63,5 +65,6 @@ interface RoomRepository : JpaRepository<Room, Long> {
 }
 
 interface HousekeeperRepository : JpaRepository<Housekeeper, Long> {
-    fun findByPropertyIdOrderByName(propertyId: Long): List<Housekeeper>
+    fun findByPropertyIdAndActiveTrueOrderByName(propertyId: Long): List<Housekeeper>
+    fun findByPropertyIdAndName(propertyId: Long, name: String): Housekeeper?
 }

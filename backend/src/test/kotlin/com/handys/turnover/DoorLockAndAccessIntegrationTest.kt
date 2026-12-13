@@ -13,6 +13,7 @@ import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import java.time.Instant
@@ -42,6 +43,8 @@ class DoorLockAndAccessIntegrationTest {
     fun clean() {
         jdbc.execute("delete from early_checkin_inquiry; delete from turnover_event; delete from turnover; delete from reservation;")
         gangnam = properties.findByCode("GANGNAM")!!.id
+        jdbc.update("delete from housekeeper where name = '신규직원'")
+        jdbc.update("update housekeeper set active = true")
         clock.set(kst("09:00"))
 
         val rows = listOf(
@@ -190,5 +193,29 @@ class DoorLockAndAccessIntegrationTest {
         assertTrue(Instant.parse(early["offeredAt"].asText()) >= Instant.parse(early["predictedReadyAt"].asText()))
         assertEquals("AVAILABLE", quote("13:00")["answer"].asText())
         assertEquals(2, jdbc.queryForObject("select count(*) from early_checkin_inquiry", Int::class.java))
+    }
+
+    @Test
+    fun `하우스키퍼 등록과 제외는 매니저만, 배정이 남은 직원은 제외할 수 없다`() {
+        fun register(role: String) = mvc.post("/api/properties/$gangnam/housekeepers") {
+            header("X-Actor-Role", role)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"name":"신규직원"}"""
+        }
+        register("HOUSEKEEPER").andExpect { status { isForbidden() } }
+        val id = om.readTree(register("MANAGER").andExpect { status { isOk() } }.andReturn().response.contentAsString)["id"].asLong()
+        register("MANAGER").andExpect { status { isConflict() } }
+
+        clock.set(kst("11:05")); door("GUEST_EXIT")
+        clock.set(kst("11:10")); door("STAFF_ENTER", "신규직원")
+        mvc.delete("/api/properties/$gangnam/housekeepers/$id") { header("X-Actor-Role", "MANAGER") }
+            .andExpect { status { isConflict() } }
+
+        clock.set(kst("11:50")); door("STAFF_EXIT", "신규직원")
+        mvc.delete("/api/properties/$gangnam/housekeepers/$id") { header("X-Actor-Role", "MANAGER") }
+            .andExpect { status { isOk() } }
+        val names = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString).map { it["name"].asText() }
+        assertTrue("신규직원" !in names)
+        clock.set(kst("12:00")); assertTrue(door("STAFF_ENTER", "신규직원")["ignored"].asText().contains("미등록"))
     }
 }

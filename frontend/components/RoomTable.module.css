@@ -29,12 +29,13 @@ input.input {
 }
 
 .scroll {
-  overflow-x: clip;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .table {
   width: 100%;
-  min-width: 820px;
+  min-width: 1040px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--text-14);

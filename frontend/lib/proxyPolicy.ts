@@ -12,6 +12,8 @@ const RULES: ReadonlyArray<readonly [method: string, pattern: RegExp, roles: Rol
   ["POST", new RegExp(`^turnovers/${ID}/transitions$`), STAFF],
   ["GET", new RegExp(`^turnovers/${ID}$`), STAFF],
   ["POST", new RegExp(`^turnovers/${ID}/assignee$`), ["ADMIN", "MANAGER"]],
+  ["POST", new RegExp(`^properties/${ID}/housekeepers$`), ["ADMIN", "MANAGER"]],
+  ["DELETE", new RegExp(`^properties/${ID}/housekeepers/${ID}$`), ["ADMIN", "MANAGER"]],
   ["GET", new RegExp(`^properties/${ID}/events$`), ["ADMIN", "MANAGER"]],
 
 ];

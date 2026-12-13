@@ -25,7 +25,7 @@ export const MENU: { group: string; items: { href: string; label: string; roles:
     group: "객실 운영",
     items: [
       { href: "/board", label: "객실 준비 현황", roles: ["ADMIN", "MANAGER"] },
-      { href: "/housekeeper", label: "청소 작업", roles: ["ADMIN", "MANAGER", "HOUSEKEEPER"] },
+      { href: "/housekeeper", label: "청소 배정", roles: ["ADMIN", "MANAGER", "HOUSEKEEPER"] },
       { href: "/history", label: "변경 기록", roles: ["ADMIN", "MANAGER"] },
     ],
   },

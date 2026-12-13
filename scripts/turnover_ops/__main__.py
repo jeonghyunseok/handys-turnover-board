@@ -75,6 +75,7 @@ def cmd_simulate(args) -> int:
         end=args.until,
         verbose=not args.quiet,
         mistakes=args.mistakes,
+        assign=args.assign,
     )
     sim.run()
     return 0
@@ -165,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--append", action="store_true", help="기존 데이터를 지우지 않고 이 날짜 예약을 추가")
     p.add_argument("--mistakes", action="store_true", help="현장 실수와 출입 예외를 섞어 재생")
+    p.add_argument("--assign", action="store_true", help="아침에 매니저가 작업 순번대로 담당을 나눈다")
     p.set_defaults(func=cmd_simulate)
 
     p = sub.add_parser("compare", help="객실 번호순 vs 보드 작업 순번 비교 (데모 모드 필요)")

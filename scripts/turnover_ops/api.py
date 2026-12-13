@@ -37,7 +37,9 @@ class TurnoverApi:
         if self.token and url.scheme == "http" and url.hostname not in _LOOPBACK and url.hostname != internal:
             raise ValueError("토큰은 HTTPS 로만 보낼 수 있습니다 (localhost 제외)")
 
-    def _request(self, method: str, path: str, body: Any | None = None, actor: str | None = None) -> Any:
+    def _request(
+        self, method: str, path: str, body: Any | None = None, actor: str | None = None, role: str | None = None
+    ) -> Any:
         data = json.dumps(body, ensure_ascii=False, default=_json_default).encode() if body is not None else None
         req = urllib.request.Request(
             self.base_url.rstrip("/") + path,
@@ -48,6 +50,7 @@ class TurnoverApi:
                 "Accept": "application/json",
                 "X-Actor": urllib.parse.quote(actor or self.actor),
                 **({"X-Api-Token": self.token} if self.token else {}),
+                **({"X-Actor-Role": role} if role else {}),
             },
         )
         try:
@@ -96,6 +99,10 @@ class TurnoverApi:
 
     def transition(self, turnover_id: int, action: str, actor: str) -> dict:
         return self._request("POST", f"/api/turnovers/{turnover_id}/transitions", {"action": action}, actor=actor)
+
+    def assign(self, turnover_id: int, name: str, manager: str = "지점 매니저") -> dict:
+        body = {"assignee": name, "reason": "아침 배정"}
+        return self._request("POST", f"/api/turnovers/{turnover_id}/assignee", body, actor=manager, role="MANAGER")
 
     def door_event(self, room_id: int, kind: str, staff_name: str | None = None) -> dict:
         return self._request("POST", "/api/doorlock/events", {"roomId": room_id, "kind": kind, "staffName": staff_name})

@@ -60,6 +60,9 @@ def behavior_for(room: str, day: date, seed: int, *, mistakes: bool = False) -> 
     )
 
 
+MORNING_ROOMS_PER_PERSON = 3
+
+
 class DaySimulation:
     def __init__(
         self,
@@ -75,6 +78,7 @@ class DaySimulation:
         housekeepers: int | None = None,
         verbose: bool = True,
         mistakes: bool = False,
+        assign: bool = False,
     ):
         if strategy not in STRATEGIES:
             raise ValueError(f"strategy 는 {' | '.join(STRATEGIES)}")
@@ -92,6 +96,7 @@ class DaySimulation:
         self.log: list[str] = []
         self.mistakes = mistakes
         self.reopens: list[tuple[datetime, str, int, str, str]] = []
+        self.assign = assign
 
     def _at(self, hhmm: str) -> datetime:
         h, m = map(int, hhmm.split(":"))
@@ -117,6 +122,8 @@ class DaySimulation:
             f"[{self.strategy}] {self.property['name']} · 하우스키퍼 {len(self.staff)}명 · "
             f"퇴실 {self._board()['summary']['total']}실",
         )
+        if self.assign:
+            self._morning_assignment(now)
         while now <= self.end:
             self.api.set_clock(now)
             turnovers = self._board()["turnovers"]
@@ -141,6 +148,21 @@ class DaySimulation:
                 f"[{self.strategy}] 종료 · 정시 준비율 {result.rate * 100:.1f}% ({result.on_time}/{result.decided})",
             )
         return result
+
+    def _morning_assignment(self, now: datetime) -> None:
+        todo = sorted(
+            (t for t in self._board()["turnovers"] if t["status"] != "READY"),
+            key=lambda t: (t["priority"] is None, t["priority"] or 0),
+        )
+        first = todo[: len(self.staff) * MORNING_ROOMS_PER_PERSON]
+        for i, t in enumerate(first):
+            hk = self.staff[i % len(self.staff)]
+            self.api.assign(t["id"], hk.name)
+        self._say(
+            now,
+            f"아침 배정: {len(first)}실을 {len(self.staff)}명에게 작업 순번대로 나눔, "
+            f"{len(todo) - len(first)}실은 미배정",
+        )
 
     def _guest_questions(self, now: datetime) -> None:
         arrivals = [
@@ -211,7 +233,19 @@ class DaySimulation:
         else:
             candidates.sort(key=lambda t: (t["priority"] is None, t["priority"] or 0))
 
-        for hk, t in zip(idle, candidates, strict=False):
+        pairs: list[tuple[Housekeeper, dict]] = []
+        taken: set[int] = set()
+        for hk in idle:
+            own = [
+                t
+                for t in candidates
+                if t["id"] not in taken and (not self.assign or t.get("assignee") in (hk.name, None))
+            ]
+            own.sort(key=lambda t: t.get("assignee") != hk.name)
+            if own:
+                taken.add(own[0]["id"])
+                pairs.append((hk, own[0]))
+        for hk, t in pairs:
             minutes = round(STANDARD_CLEAN_MINUTES[t["room"]["type"]] * self._behavior(t).clean_factor)
             try:
                 out = self.api.door_event(t["room"]["id"], "STAFF_ENTER", hk.name)

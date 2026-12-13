@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { TurnoverDrawer } from "@/components/TurnoverDrawer";
 import { Tour } from "./Tour";
 import { Select, type SelectOption } from "@/components/ui/Select";
@@ -10,7 +17,17 @@ import { Tag } from "@/components/ui/Tag";
 import { api } from "@/lib/api";
 import { duration, hhmm } from "@/lib/format";
 import { usePolling, useProperty } from "@/lib/hooks";
-import { ACTOR_COOKIE, DEFAULT_ROLE, homeFor, isRole, MENU, ROLE_COOKIE, roleLabel, type Role, type Session } from "@/lib/roles";
+import {
+  ACTOR_COOKIE,
+  DEFAULT_ROLE,
+  homeFor,
+  isRole,
+  MENU,
+  ROLE_COOKIE,
+  roleLabel,
+  type Role,
+  type Session,
+} from "@/lib/roles";
 import type { Board, Property } from "@/lib/types";
 import styles from "./AppShell.module.css";
 
@@ -29,6 +46,7 @@ interface Shell {
   boardError: string | null;
   boardLoading: boolean;
   refreshBoard: () => void;
+  refreshStaff: () => void;
 
   openTurnover: (id: number) => void;
   startTour: () => void;
@@ -55,12 +73,16 @@ function writeCookie(name: string, value: string) {
 }
 
 type UserKey = string;
-const keyOf = (s: Session): UserKey => (s.role === "HOUSEKEEPER" ? `HOUSEKEEPER:${s.actor}` : s.role);
+const keyOf = (s: Session): UserKey =>
+  s.role === "HOUSEKEEPER" ? `HOUSEKEEPER:${s.actor}` : s.role;
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [session, setSession] = useState<Session>({ role: DEFAULT_ROLE, actor: roleLabel(DEFAULT_ROLE) });
+  const [session, setSession] = useState<Session>({
+    role: DEFAULT_ROLE,
+    actor: roleLabel(DEFAULT_ROLE),
+  });
   const [ready, setReady] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
 
@@ -68,6 +90,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [drawerId, setDrawerId] = useState<number | null>(null);
   const [touring, setTouring] = useState(false);
   const [staffNames, setStaffNames] = useState<string[]>([]);
+  const [staffVersion, setStaffVersion] = useState(0);
   const { properties, propertyId, setPropertyId } = useProperty();
   const role = session.role;
 
@@ -88,18 +111,26 @@ export function AppShell({ children }: { children: ReactNode }) {
       .then((r) => r.json())
       .then((names: string[]) => setStaffNames(names))
       .catch(() => setStaffNames([]));
-  }, [propertyId]);
+  }, [propertyId, staffVersion]);
 
   const seesBoard = role === "ADMIN" || role === "MANAGER";
   const [date, setDate] = useState<string | null>(null);
   const [today, setToday] = useState<string | null>(null);
-  const board = usePolling(async () => (ready && seesBoard && propertyId ? api.board(propertyId, date ?? undefined) : null), [ready, seesBoard, propertyId, date], 10_000);
+  const board = usePolling(
+    async () =>
+      ready && seesBoard && propertyId
+        ? api.board(propertyId, date ?? undefined)
+        : null,
+    [ready, seesBoard, propertyId, date],
+    10_000,
+  );
   useEffect(() => {
     if (board.data && date === null) setToday(board.data.date);
   }, [board.data, date]);
 
   function toggleNav() {
-    if (window.matchMedia("(max-width: 1024px)").matches) return setNavOpen(true);
+    if (window.matchMedia("(max-width: 1024px)").matches)
+      return setNavOpen(true);
     setCollapsed((c) => {
       localStorage.setItem(NAV_KEY, c ? "0" : "1");
       return !c;
@@ -108,25 +139,45 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   function switchUser(key: UserKey) {
     const [r, name] = key.split(":");
-    const next: Session = { role: r as Role, actor: name ?? roleLabel(r as Role) };
+    const next: Session = {
+      role: r as Role,
+      actor: name ?? roleLabel(r as Role),
+    };
     writeCookie(ROLE_COOKIE, next.role);
     writeCookie(ACTOR_COOKIE, encodeURIComponent(next.actor));
     setSession(next);
     setDrawerId(null);
-    const allowed = MENU.flatMap((g) => g.items).find((i) => pathname.startsWith(i.href))?.roles.includes(next.role) ?? true;
+    const allowed =
+      MENU.flatMap((g) => g.items)
+        .find((i) => pathname.startsWith(i.href))
+        ?.roles.includes(next.role) ?? true;
     if (!allowed) router.push(homeFor(next.role));
   }
 
   const users: SelectOption<UserKey>[] = [
     { value: "ADMIN", label: "본사 운영", group: "관리" },
     { value: "MANAGER", label: "지점 매니저", group: "관리" },
-    ...staffNames.map((n) => ({ value: `HOUSEKEEPER:${n}`, label: n, group: "하우스키퍼" })),
+    ...staffNames.map((n) => ({
+      value: `HOUSEKEEPER:${n}`,
+      label: n,
+      group: "하우스키퍼",
+    })),
   ];
 
-  const menu = MENU.map((g) => ({ ...g, items: g.items.filter((i) => i.roles.includes(role)) })).filter((g) => g.items.length);
+  const menu = MENU.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => i.roles.includes(role)),
+  })).filter((g) => g.items.length);
   const current =
-    MENU.flatMap((g) => g.items).find((i) => pathname.startsWith(i.href))?.label ??
-    (pathname.startsWith("/settings/design") ? "디자인 시스템" : pathname.startsWith("/settings/architecture") ? "서비스 구조" : pathname.startsWith("/settings/api") ? "API 문서" : "");
+    MENU.flatMap((g) => g.items).find((i) => pathname.startsWith(i.href))
+      ?.label ??
+    (pathname.startsWith("/settings/design")
+      ? "디자인 시스템"
+      : pathname.startsWith("/settings/architecture")
+        ? "서비스 구조"
+        : pathname.startsWith("/settings/api")
+          ? "API 문서"
+          : "");
 
   return (
     <ShellContext.Provider
@@ -142,6 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         boardError: board.error,
         boardLoading: board.loading,
         refreshBoard: board.refresh,
+        refreshStaff: () => setStaffVersion((v) => v + 1),
         openTurnover: setDrawerId,
         startTour: () => {
           if (role === "HOUSEKEEPER") switchUser("MANAGER" as UserKey);
@@ -150,12 +202,39 @@ export function AppShell({ children }: { children: ReactNode }) {
       }}
     >
       <div className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}>
-        <aside className={`${styles.sidebar} ${navOpen ? styles.sidebarOpen : ""}`} aria-label="메뉴">
-          <Link href={homeFor(role)} className={styles.logo} aria-label="핸디즈 홈">
-            <img src="/brand/handys-logo.svg" alt="handys" width={78} height={24} />
+        <aside
+          className={`${styles.sidebar} ${navOpen ? styles.sidebarOpen : ""}`}
+          aria-label="메뉴"
+        >
+          <Link
+            href={homeFor(role)}
+            className={styles.logo}
+            aria-label="핸디즈 홈"
+          >
+            <img
+              src="/brand/handys-logo.svg"
+              alt="handys"
+              width={78}
+              height={24}
+            />
           </Link>
-          <button className={styles.collapse} onClick={toggleNav} aria-label="메뉴 접기" title="메뉴 접기">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <button
+            className={styles.collapse}
+            onClick={toggleNav}
+            aria-label="메뉴 접기"
+            title="메뉴 접기"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
               <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
               <path d="M9.5 4.5v15M15.5 10l-2 2 2 2" />
             </svg>
@@ -168,7 +247,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={i.href}
                     href={i.href}
                     className={`${styles.item} ${pathname.startsWith(i.href) ? styles.itemActive : ""}`}
-                    aria-current={pathname.startsWith(i.href) ? "page" : undefined}
+                    aria-current={
+                      pathname.startsWith(i.href) ? "page" : undefined
+                    }
                   >
                     {i.label}
                   </Link>
@@ -178,19 +259,34 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SettingsMenu pathname={pathname} />
           </nav>
           <div className={styles.me}>
-            {session.actor !== roleLabel(role) && <span>{roleLabel(role)}</span>}
+            {session.actor !== roleLabel(role) && (
+              <span>{roleLabel(role)}</span>
+            )}
             <strong>{session.actor}</strong>
           </div>
         </aside>
-        {navOpen && <button className={styles.scrim} aria-label="메뉴 닫기" onClick={() => setNavOpen(false)} />}
+        {navOpen && (
+          <button
+            className={styles.scrim}
+            aria-label="메뉴 닫기"
+            onClick={() => setNavOpen(false)}
+          />
+        )}
 
         <div className={styles.main}>
           <header className={styles.topbar}>
-            <button className={`${styles.iconButton} ${styles.menuButton}`} aria-label="메뉴 열기" title="메뉴 열기" onClick={toggleNav}>
+            <button
+              className={`${styles.iconButton} ${styles.menuButton}`}
+              aria-label="메뉴 열기"
+              title="메뉴 열기"
+              onClick={toggleNav}
+            >
               <Icon name="menu" />
             </button>
             <h1 className={styles.title}>{current}</h1>
-            {PURPOSE[current] && <span className={styles.purpose}>{PURPOSE[current]}</span>}
+            {PURPOSE[current] && (
+              <span className={styles.purpose}>{PURPOSE[current]}</span>
+            )}
 
             <div className={styles.tools}>
               {properties.length > 0 && (
@@ -198,18 +294,33 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Select
                     label="지점"
                     value={propertyId}
-                    options={properties.map((p) => ({ value: p.id, label: p.name, hint: `객실 ${p.roomCount}실` }))}
+                    options={properties.map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                      hint: `객실 ${p.roomCount}실`,
+                    }))}
                     onChange={setPropertyId}
                     align="right"
                   />
                 </span>
               )}
-              {seesBoard && <Alerts board={date ? null : board.data} onOpen={setDrawerId} />}
-              <Select label="사용자" value={keyOf(session)} options={users} onChange={switchUser} align="right" />
+              {seesBoard && (
+                <Alerts board={date ? null : board.data} onOpen={setDrawerId} />
+              )}
+              <Select
+                label="사용자"
+                value={keyOf(session)}
+                options={users}
+                onChange={switchUser}
+                align="right"
+              />
             </div>
           </header>
 
-          <main key={`${pathname}-${keyOf(session)}`} className={`${styles.content} page-enter`}>
+          <main
+            key={`${pathname}-${keyOf(session)}`}
+            className={`${styles.content} page-enter`}
+          >
             {ready ? children : null}
           </main>
         </div>
@@ -226,13 +337,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
-function Popover({ label, icon, badge, children }: { label: string; icon: ReactNode; badge?: number; children: ReactNode }) {
+function Popover({
+  label,
+  icon,
+  badge,
+  children,
+}: {
+  label: string;
+  icon: ReactNode;
+  badge?: number;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+      if (
+        e instanceof KeyboardEvent
+          ? e.key === "Escape"
+          : !ref.current?.contains(e.target as Node)
+      )
+        setOpen(false);
     };
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);
@@ -243,11 +369,21 @@ function Popover({ label, icon, badge, children }: { label: string; icon: ReactN
   }, [open]);
   return (
     <div className={styles.popWrap} ref={ref}>
-      <button className={styles.iconButton} aria-label={label} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        className={styles.iconButton}
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
         {icon}
         {badge ? <span className={styles.badge}>{badge}</span> : null}
       </button>
-      <div className={`${styles.pop} ${open ? styles.popOpen : ""}`} role="dialog" aria-label={label} onClick={() => setOpen(false)}>
+      <div
+        className={`${styles.pop} ${open ? styles.popOpen : ""}`}
+        role="dialog"
+        aria-label={label}
+        onClick={() => setOpen(false)}
+      >
         {children}
       </div>
     </div>
@@ -256,26 +392,81 @@ function Popover({ label, icon, badge, children }: { label: string; icon: ReactN
 
 const PURPOSE: Record<string, string> = {
   "객실 준비 현황": "입실 시각까지 못 끝낼 객실을 미리 찾아 조치",
-  "청소 작업": "치울 순서, 상태는 도어락이 자동 기록",
+  "청소 배정": "하우스키퍼별 배정 목록과 치울 순서",
   "변경 기록": "누가 언제 무엇을 바꿨는지",
-  "서비스 구조": "문제 정의, 근거, 시스템과 데이터 설계",
+  "서비스 구조": "문제에서 AI 검토까지, 생각한 순서",
   "디자인 시스템": "화면에 쓰는 색, 글자, 컴포넌트",
   "API 문서": "백엔드 API를 직접 호출",
 };
 
-function Alerts({ board, onOpen }: { board: Board | null; onOpen: (id: number) => void }) {
-  const items: { key: string; tone: "danger" | "warn"; tag: string; text: string; href: string; id?: number }[] = [];
+function Alerts({
+  board,
+  onOpen,
+}: {
+  board: Board | null;
+  onOpen: (id: number) => void;
+}) {
+  const items: {
+    key: string;
+    tone: "danger" | "warn";
+    tag: string;
+    text: string;
+    href: string;
+    id?: number;
+  }[] = [];
   for (const t of board?.turnovers ?? []) {
-    if (t.risk.level === "BREACHED") items.push({ key: `b${t.id}`, tone: "danger", tag: "마감 지남", text: `${t.room.number}호 마감 ${hhmm(t.risk.deadline)}이 지났습니다`, href: "/board", id: t.id });
+    if (t.risk.level === "BREACHED")
+      items.push({
+        key: `b${t.id}`,
+        tone: "danger",
+        tag: "마감 지남",
+        text: `${t.room.number}호 마감 ${hhmm(t.risk.deadline)}이 지났습니다`,
+        href: "/board",
+        id: t.id,
+      });
     else if (t.risk.level === "CRITICAL")
-      items.push({ key: `c${t.id}`, tone: "danger", tag: "늦음", text: `${t.room.number}호 ${duration(-(t.risk.slackMinutes ?? 0))} 늦을 예정 (예상 ${hhmm(t.risk.projectedReadyAt)})`, href: "/board", id: t.id });
-    else if (t.status === "CLEANING" && t.cleaningStartedAt && board && (new Date(board.now).getTime() - new Date(t.cleaningStartedAt).getTime()) / 60000 > t.room.cleanMinutes * 1.5)
-      items.push({ key: `l${t.id}`, tone: "warn", tag: "청소 지연", text: `${t.room.number}호 청소 ${Math.round((new Date(board.now).getTime() - new Date(t.cleaningStartedAt).getTime()) / 60000)}분째 (기준 ${t.room.cleanMinutes}분)`, href: "/board", id: t.id });
-    else if (t.risk.checkoutOverdue) items.push({ key: `o${t.id}`, tone: "warn", tag: "퇴실 지연", text: `${t.room.number}호 퇴실 예정 ${hhmm(t.checkOutAt)} 지남`, href: "/board", id: t.id });
+      items.push({
+        key: `c${t.id}`,
+        tone: "danger",
+        tag: "늦음",
+        text: `${t.room.number}호 ${duration(-(t.risk.slackMinutes ?? 0))} 늦을 예정 (예상 ${hhmm(t.risk.projectedReadyAt)})`,
+        href: "/board",
+        id: t.id,
+      });
+    else if (
+      t.status === "CLEANING" &&
+      t.cleaningStartedAt &&
+      board &&
+      (new Date(board.now).getTime() -
+        new Date(t.cleaningStartedAt).getTime()) /
+        60000 >
+        t.room.cleanMinutes * 1.5
+    )
+      items.push({
+        key: `l${t.id}`,
+        tone: "warn",
+        tag: "청소 지연",
+        text: `${t.room.number}호 청소 ${Math.round((new Date(board.now).getTime() - new Date(t.cleaningStartedAt).getTime()) / 60000)}분째 (기준 ${t.room.cleanMinutes}분)`,
+        href: "/board",
+        id: t.id,
+      });
+    else if (t.risk.checkoutOverdue)
+      items.push({
+        key: `o${t.id}`,
+        tone: "warn",
+        tag: "퇴실 지연",
+        text: `${t.room.number}호 퇴실 예정 ${hhmm(t.checkOutAt)} 지남`,
+        href: "/board",
+        id: t.id,
+      });
   }
 
   return (
-    <Popover label={`알림 ${items.length}건`} icon={<Icon name="bell" />} badge={items.length}>
+    <Popover
+      label={`알림 ${items.length}건`}
+      icon={<Icon name="bell" />}
+      badge={items.length}
+    >
       <div className={styles.popHead}>알림</div>
       {items.length === 0 ? (
         <p className={styles.popEmpty}>새 알림 없음</p>
@@ -304,7 +495,11 @@ function Alerts({ board, onOpen }: { board: Board | null; onOpen: (id: number) =
 
 function SettingsMenu({ pathname }: { pathname: string }) {
   const [size, setSize] = useState<TextSize>("md");
-  useEffect(() => setSize((document.documentElement.dataset.textSize as TextSize) ?? "md"), []);
+  useEffect(
+    () =>
+      setSize((document.documentElement.dataset.textSize as TextSize) ?? "md"),
+    [],
+  );
   function apply(next: TextSize) {
     setSize(next);
     document.documentElement.dataset.textSize = next;
@@ -326,9 +521,19 @@ function SettingsMenu({ pathname }: { pathname: string }) {
       {link("/settings/api", "API 문서 (Swagger)")}
       <div className={styles.navRow}>
         <span>글자 크기</span>
-        <div className={styles.navSegment} role="radiogroup" aria-label="글자 크기">
+        <div
+          className={styles.navSegment}
+          role="radiogroup"
+          aria-label="글자 크기"
+        >
           {(["sm", "md", "lg"] as const).map((t) => (
-            <button key={t} role="radio" aria-checked={size === t} className={size === t ? styles.navSegmentOn : ""} onClick={() => apply(t)}>
+            <button
+              key={t}
+              role="radio"
+              aria-checked={size === t}
+              className={size === t ? styles.navSegmentOn : ""}
+              onClick={() => apply(t)}
+            >
               {t === "sm" ? "작게" : t === "md" ? "보통" : "크게"}
             </button>
           ))}
@@ -340,14 +545,24 @@ function SettingsMenu({ pathname }: { pathname: string }) {
 
 const GROUPS_KEY = "erp.closedGroups";
 
-function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
+function MenuGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(true);
   useEffect(() => {
-    const closed: string[] = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "[]");
+    const closed: string[] = JSON.parse(
+      localStorage.getItem(GROUPS_KEY) ?? "[]",
+    );
     setOpen(!closed.includes(label));
   }, [label]);
   function toggle() {
-    const closed = new Set<string>(JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "[]"));
+    const closed = new Set<string>(
+      JSON.parse(localStorage.getItem(GROUPS_KEY) ?? "[]"),
+    );
     if (open) closed.add(label);
     else closed.delete(label);
     localStorage.setItem(GROUPS_KEY, JSON.stringify([...closed]));
@@ -355,10 +570,20 @@ function MenuGroup({ label, children }: { label: string; children: ReactNode }) 
   }
   return (
     <div className={styles.group}>
-      <button className={styles.groupLabel} aria-expanded={open} onClick={toggle}>
+      <button
+        className={styles.groupLabel}
+        aria-expanded={open}
+        onClick={toggle}
+      >
         {label}
         <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden>
-          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <path
+            d="M1 1l4 4 4-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </svg>
       </button>
       <div className={`${styles.groupBody} ${open ? styles.groupOpen : ""}`}>
@@ -369,7 +594,17 @@ function MenuGroup({ label, children }: { label: string; children: ReactNode }) 
 }
 
 function Icon({ name }: { name: "bell" | "menu" }) {
-  const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  const common = {
+    width: 20,
+    height: 20,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
   if (name === "bell")
     return (
       <svg {...common}>

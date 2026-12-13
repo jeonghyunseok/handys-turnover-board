@@ -44,7 +44,7 @@ class TurnoverCommandService(
             throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
         if (action == TurnoverAction.START_CLEANING &&
-            housekeeperRepository.findByPropertyIdOrderByName(turnover.propertyId).none { it.name == actor }
+            housekeeperRepository.findByPropertyIdAndActiveTrueOrderByName(turnover.propertyId).none { it.name == actor }
         ) {
             throw BadRequest("이 지점의 하우스키퍼만 청소를 시작할 수 있습니다: $actor")
         }
@@ -68,7 +68,7 @@ class TurnoverCommandService(
         if (expectedVersion != null && expectedVersion != turnover.version) {
             throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
-        if (next != null && housekeeperRepository.findByPropertyIdOrderByName(turnover.propertyId).none { it.name == next }) {
+        if (next != null && housekeeperRepository.findByPropertyIdAndActiveTrueOrderByName(turnover.propertyId).none { it.name == next }) {
             throw BadRequest("이 지점 하우스키퍼가 아닙니다: $next")
         }
         val prev = turnover.assign(next)

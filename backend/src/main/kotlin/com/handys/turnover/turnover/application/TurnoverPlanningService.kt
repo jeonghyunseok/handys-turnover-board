@@ -34,7 +34,7 @@ class TurnoverPlanningService(
 ) {
     fun planDay(propertyId: Long, date: LocalDate, now: Instant): PlannedDay {
         val contexts = assembler.assemble(propertyId, turnoverRepository.findByPropertyIdAndBusinessDate(propertyId, date), now)
-        val staff = housekeeperRepository.findByPropertyIdOrderByName(propertyId).size
+        val staff = housekeeperRepository.findByPropertyIdAndActiveTrueOrderByName(propertyId).size
         val dayPlan = planner.plan(contexts.map { PlanItem(it.turnover.id, it.room.number, it.riskInput) }, staff, now)
         val planned = contexts.map { ctx ->
             val p = dayPlan.plans.getValue(ctx.turnover.id)

@@ -29,7 +29,7 @@ const BOXES: Box[] = [
   { x: 420, y: 30, w: 270, h: 52, title: "지점 매니저", kind: "user" },
   { x: 710, y: 30, w: 260, h: 52, title: "본사 운영", kind: "user" },
 
-  { x: 150, y: 140, w: 250, h: 56, title: "청소 작업", sub: "/housekeeper" },
+  { x: 150, y: 140, w: 250, h: 56, title: "청소 배정", sub: "/housekeeper" },
   {
     x: 420,
     y: 140,
@@ -133,7 +133,7 @@ interface Step {
   title: string;
   decision: string;
   points?: string[];
-  visual?: "data" | "system";
+  visual?: "data" | "system" | "stack";
 }
 
 const STEPS: Step[] = [
@@ -143,19 +143,19 @@ const STEPS: Step[] = [
     decision: "판매된 입실 시각까지 방이 준비될지, 늦기 전에 알 수 없습니다.",
     points: [
       "청소 인력은 업계 전체가 부족합니다. 가장 부족한 직무가 하우스키핑(38%).",
-      "숙박 피해의 22%가 약속한 서비스 불이행. 무인 운영이라 게스트가 문 앞에서 먼저 발견합니다.",
-      "핸디즈는 기존 호텔의 10분의 1 인력으로 운영합니다. 확인 업무가 객실 수에 비례하면 성장이 막힙니다.",
+      "숙박 피해의 22%가 약속한 서비스 불이행입니다. 무인 운영이라 게스트가 문 앞에서 먼저 발견합니다.",
+      "확인 업무가 객실 수에 비례해 늘면, 객실을 늘릴 때마다 사람도 늘려야 합니다.",
     ],
   },
   {
     no: "02",
-    title: "기능 하나",
+    title: "기능",
     decision: "방마다 입실 가능 시각을 예측합니다.",
     points: [
-      "매니저: 늦을 방을 미리 보고 순서나 객실을 바꿉니다.",
-      "현장: 도어락이 상태를 기록합니다. 사람이 입력할 것이 없습니다.",
-      "이른 입실 문의: 같은 예측으로 답합니다. 메신저 봇이 API 를 부릅니다.",
-      "뺀 것: 게스트 챗봇, 오너 정산, 오버부킹 감지, 지표 대시보드.",
+      "객실 준비 현황: 매니저가 늦을 방과 이유를 미리 보고 순서나 담당을 바꿉니다.",
+      "청소 배정: 하우스키퍼별 배정 목록과 치울 순서. 미배정 객실은 바로 배정합니다.",
+      "현장 기록: 도어락 출입으로 퇴실, 청소 시작, 청소 완료가 남습니다. 사람이 입력할 것이 없습니다.",
+      "이른 입실 문의: 메신저 봇이 API 를 부르면 같은 예측으로 답합니다.",
     ],
   },
   {
@@ -163,6 +163,7 @@ const STEPS: Step[] = [
     title: "지표",
     decision: "정시 준비율 하나로 판단합니다.",
     points: [
+      "정시 준비율 = 준비 마감(다음 입실 − 15분) 전에 입실 가능이 된 방 ÷ 판정이 끝난 방.",
       "보조: 완료 시각 예측 오차, 이른 입실 자동 답변율.",
       "규모: 하루 객실 준비 약 1,600건, 조회 최대 초당 50건. 서버 1~2대로 충분합니다.",
     ],
@@ -181,13 +182,58 @@ const STEPS: Step[] = [
   },
   {
     no: "06",
-    title: "검증",
-    decision: "같은 하루를 청소 순서만 바꿔 20번 돌렸습니다.",
+    title: "개발",
+    decision:
+      "검증된 기본 도구로, 한 명이 끝까지 운영할 수 있는 크기로 만들었습니다.",
+    visual: "stack",
+  },
+  {
+    no: "07",
+    title: "AI 활용과 검토",
+    decision: "AI 로 만들고, 규칙과 리뷰와 테스트로 걸렀습니다.",
     points: [
-      "정시 준비율: 객실 번호순 76.8% → 작업 순번 91.8%. 악화는 없었습니다.",
-      "현장 실수를 섞은 재생, 자동 테스트, 코드 리뷰에서 나온 결함 6건을 고쳤습니다.",
+      "규칙: CLAUDE.md 에 범위(기능 하나), 금지 디자인, 마이그레이션 규칙, 모든 API 권한 표시를 적어 매 작업에 적용했습니다.",
+      "조사: 웹 검색과 브라우저 MCP 로 업계 통계와 핸디즈 안내 페이지를 확인하고, 어반스테이 화면의 실제 글꼴과 버튼 값을 측정했습니다.",
+      "리뷰: 코드 리뷰 스킬(/code-review)로 변경 전체를 점검해 결함 6건을 찾고 고쳤습니다. 예: 다른 직원이 문을 나서도 청소 완료로 처리되던 문제.",
+      "확인: 백엔드 통합 테스트, 프런트 테스트, Python 테스트와 GitHub Actions CI. 화면은 390, 1024, 1440 폭에서 직접 열어 봤습니다.",
     ],
   },
+];
+
+const STACK: [string, string][] = [
+  [
+    "백엔드",
+    "Kotlin 2.0, Spring Boot 3.4, JPA. 도메인 규칙은 순수 코드와 단위 테스트",
+  ],
+  ["DB", "PostgreSQL 16, 스키마는 Flyway 마이그레이션(새 파일만 추가)"],
+  [
+    "프런트",
+    "Next.js 15, React 19, TypeScript. 브라우저는 화면 서버(BFF)만 호출",
+  ],
+  [
+    "디자인 시스템",
+    "tokens.css 토큰 하나에서 색, 글자, 간격을 가져오는 CSS Modules 컴포넌트. 디자인 시스템 메뉴에서 확인",
+  ],
+  [
+    "권한",
+    "BFF 역할별 허용 목록 + 백엔드 @Allow 이중 확인. 토큰과 수정자는 서버가 붙임",
+  ],
+  [
+    "연동",
+    "PMS 예약 적재, 도어락 출입 이벤트, 이른 입실 답변 API (Swagger 문서)",
+  ],
+  [
+    "운영 스크립트",
+    "Python 표준 라이브러리만. 예약 CSV 적재, 하루 재생 시뮬레이터",
+  ],
+  [
+    "실행과 배포",
+    "Docker Compose 한 줄로 전체 실행. AWS ECS Fargate + RDS 는 Terraform",
+  ],
+  [
+    "테스트",
+    "JUnit 통합 테스트(PostgreSQL), node:test, pytest, GitHub Actions",
+  ],
 ];
 
 export default function ArchitecturePage() {
@@ -199,7 +245,7 @@ export default function ArchitecturePage() {
         <div>
           <span className={styles.eyebrow}>목표</span>
           <p className={styles.statement}>
-            객실이 늘어도 사람을 늘리지 않습니다.
+            객실이 늘어도 일해야 하는 사람을 늘리지 않아도 되게.
           </p>
         </div>
         <button className={styles.tourButton} onClick={startTour}>
@@ -234,6 +280,16 @@ export default function ArchitecturePage() {
             )}
             {s.visual === "data" && <DataModel />}
             {s.visual === "system" && <SystemDiagram />}
+            {s.visual === "stack" && (
+              <dl className={styles.stack}>
+                {STACK.map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{k}</dt>
+                    <dd>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </StepRow>
         ))}
       </div>

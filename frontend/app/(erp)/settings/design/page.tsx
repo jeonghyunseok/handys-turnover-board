@@ -48,7 +48,7 @@ const ROOMS = [
 export default function DesignPage() {
   const [chip, setChip] = useState("ALL");
   const [busy, setBusy] = useState(false);
-  const [value, setValue] = useState(76.8);
+  const [value, setValue] = useState(74.0);
   const [dir, setDir] = useState<1 | -1>(1);
   const sorted = [...ROOMS].sort((a, b) => (a.slack - b.slack) * dir);
   const flipRef = useFlip<HTMLTableSectionElement>([dir]);
@@ -156,7 +156,7 @@ export default function DesignPage() {
         <Block title="요약 카드" note="라벨 굵게, 숫자 크게, 오른쪽 위 점으로만 상태. 값이 바뀌면 굴러간다.">
           <Stat label="정시 준비율" value={value} unit="%" digits={1} tone={value > 80 ? "success" : "warn"} note="판정 끝난 방 기준" />
           <div className={styles.inline}>
-            <Button size="sm" onClick={() => setValue((v) => (v > 80 ? 76.8 : 91.8))}>
+            <Button size="sm" onClick={() => setValue((v) => (v > 80 ? 74.0 : 92.7))}>
               값 바꾸기
             </Button>
           </div>
