@@ -65,6 +65,9 @@ class TurnoverApi:
                 detail = raw
             raise ApiError(e.code, detail) from None
 
+    def get(self, path: str, role: str = "MANAGER", actor: str | None = None) -> Any:
+        return self._request("GET", path, actor=actor, role=role)
+
     def properties(self) -> list[dict]:
         return self._request("GET", "/api/properties")
 

@@ -23,12 +23,23 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
 ];
 
-const nextConfig: NextConfig = {
+const mock = process.env.NEXT_PUBLIC_MOCK === "1";
+
+const mockConfig: NextConfig = {
+  output: "export",
+  basePath: process.env.NEXT_PUBLIC_BASE_PATH || undefined,
+  trailingSlash: true,
+  images: { unoptimized: true },
+};
+
+const serverConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
+
+const nextConfig = mock ? mockConfig : serverConfig;
 
 export default nextConfig;

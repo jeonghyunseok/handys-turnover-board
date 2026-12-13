@@ -234,6 +234,10 @@ const STACK: [string, string][] = [
     "테스트",
     "JUnit 통합 테스트(PostgreSQL), node:test, pytest, GitHub Actions",
   ],
+  [
+    "목업 화면",
+    "GitHub Pages 는 서버 없이 정적 파일만 올린다. 실제 서버 응답을 저장한 JSON 을 브라우저에서 재생하고, 배정과 상태 변경은 브라우저 메모리에만 반영한다. 도어락, PMS 연동, 권한 검사, API 문서는 Docker 실행에서만 동작한다",
+  ],
 ];
 
 export default function ArchitecturePage() {

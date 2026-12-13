@@ -7,6 +7,8 @@ import type {
   TurnoverAction,
   TurnoverDetail,
 } from "./types";
+import { MOCK, asset } from "./runtime";
+import type { MockServer } from "./mock/mockApi";
 
 export class ApiError extends Error {
   constructor(
@@ -26,10 +28,35 @@ function headers(actor?: string): HeadersInit {
   return h;
 }
 
+let mockServer: Promise<MockServer> | null = null;
+
+function mock(): Promise<MockServer> {
+  mockServer ??= Promise.all([
+    import("./mock/mockApi"),
+    fetch(asset("/mock/snapshot.json")).then((r) => r.json()),
+  ]).then(([m, data]) => new m.MockServer(data));
+  return mockServer;
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit & { actor?: string },
 ): Promise<T> {
+  if (MOCK) {
+    const server = await mock();
+    const res = server.handle(
+      init?.method ?? "GET",
+      path,
+      typeof init?.body === "string" ? init.body : undefined,
+    );
+    const body = res.body as { detail?: string } | null;
+    if (res.status >= 400)
+      throw new ApiError(
+        res.status,
+        body?.detail ?? `요청 실패 (${res.status})`,
+      );
+    return structuredClone(res.body) as T;
+  }
   const res = await fetch(path, {
     ...init,
     headers: headers(init?.actor),
@@ -92,6 +119,11 @@ export const api = {
     request<null>(`/api/properties/${propertyId}/housekeepers/${id}`, {
       method: "DELETE",
     }),
+  staffNames: async (propertyId: number): Promise<string[]> => {
+    if (MOCK) return (await api.housekeepers(propertyId)).map((h) => h.name);
+    const res = await fetch(`/demo-users?propertyId=${propertyId}`);
+    return res.json();
+  },
   events: (propertyId: number, date?: string) =>
     request<EventItem[]>(`/api/properties/${propertyId}/events${qs({ date })}`),
 };

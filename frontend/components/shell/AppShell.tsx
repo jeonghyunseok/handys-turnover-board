@@ -15,6 +15,7 @@ import { Tour } from "./Tour";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { Tag } from "@/components/ui/Tag";
 import { api } from "@/lib/api";
+import { MOCK, asset } from "@/lib/runtime";
 import { duration, hhmm } from "@/lib/format";
 import { usePolling, useProperty } from "@/lib/hooks";
 import {
@@ -72,6 +73,8 @@ function writeCookie(name: string, value: string) {
   document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`;
 }
 
+const REPO_URL = "https://github.com/jeonghyunseok/handys-turnover-board";
+
 type UserKey = string;
 const keyOf = (s: Session): UserKey =>
   s.role === "HOUSEKEEPER" ? `HOUSEKEEPER:${s.actor}` : s.role;
@@ -107,9 +110,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => setNavOpen(false), [pathname]);
   useEffect(() => {
     if (!propertyId) return;
-    fetch(`/demo-users?propertyId=${propertyId}`)
-      .then((r) => r.json())
-      .then((names: string[]) => setStaffNames(names))
+    api
+      .staffNames(propertyId)
+      .then(setStaffNames)
       .catch(() => setStaffNames([]));
   }, [propertyId, staffVersion]);
 
@@ -212,7 +215,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="핸디즈 홈"
           >
             <img
-              src="/brand/handys-logo.svg"
+              src={asset("/brand/handys-logo.svg")}
               alt="handys"
               width={78}
               height={24}
@@ -274,6 +277,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <div className={styles.main}>
+          {MOCK && (
+            <p className={styles.mockNotice}>
+              <strong>목업</strong>
+              <span>
+                서버 응답을 저장해 재생합니다. 바꾼 내용은 새로고침하면
+                사라집니다.
+              </span>
+              <a href={REPO_URL} target="_blank" rel="noreferrer">
+                코드와 실행 방법
+              </a>
+            </p>
+          )}
           <header className={styles.topbar}>
             <button
               className={`${styles.iconButton} ${styles.menuButton}`}
