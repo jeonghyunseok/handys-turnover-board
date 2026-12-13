@@ -6,14 +6,6 @@ terraform {
       version = "~> 5.80"
     }
   }
-
-  # 실제 운영 시 원격 상태 사용
-  # backend "s3" {
-  #   bucket       = "<state-bucket>"
-  #   key          = "turnover/prod.tfstate"
-  #   region       = "ap-northeast-2"
-  #   use_lockfile = true
-  # }
 }
 
 provider "aws" {

@@ -16,22 +16,16 @@ import org.springframework.web.context.request.WebRequest
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 import java.util.UUID
 
-/** 도메인 규칙 위반 (허용되지 않은 상태 전이, 겹치는 예약 등) → 409 */
 class DomainRuleViolation(message: String) : RuntimeException(message)
 
 class NotFound(message: String) : RuntimeException(message)
 
-/** 사용자에게 그대로 보여줘도 되는 입력 오류 → 400. 그 외 예외 메시지는 응답에 싣지 않는다. */
 class BadRequest(message: String) : RuntimeException(message)
 
 inline fun requireRequest(condition: Boolean, message: () -> String) {
     if (!condition) throw BadRequest(message())
 }
 
-/**
- * 오류 응답 원칙: 사용자가 고칠 수 있는 오류만 구체적으로 알려주고,
- * 내부 예외 메시지(클래스명, SQL, 스택)는 절대 응답에 싣지 않는다. 대신 errorId 로 로그와 연결한다.
- */
 @RestControllerAdvice
 class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -51,7 +45,6 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         return problem(HttpStatus.CONFLICT, "concurrent-update", "다른 사용자가 먼저 변경했습니다. 새로고침 후 다시 시도해 주세요.")
     }
 
-    /** 동시 적재 등으로 유니크 제약에 걸린 경우. SQL 메시지는 숨긴다. */
     @ExceptionHandler(DataIntegrityViolationException::class)
     fun integrity(e: DataIntegrityViolationException): ProblemDetail {
         val id = errorId()
@@ -59,7 +52,6 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         return problem(HttpStatus.CONFLICT, "data-conflict", "다른 요청과 충돌했습니다. 다시 시도해 주세요. (errorId=$id)")
     }
 
-    /** 예상하지 못한 예외: 메시지 대신 errorId 만 돌려준다 (IllegalArgumentException 의 내부 메시지 포함). */
     @ExceptionHandler(Exception::class)
     fun unexpected(e: Exception): ProblemDetail {
         val id = errorId()

@@ -12,7 +12,6 @@ RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
-# API_BASE_URL, API_TOKEN 은 런타임 환경변수로 주입 (이미지에 굽지 않는다)
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static .next/static

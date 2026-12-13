@@ -24,10 +24,6 @@ enum class SalesChannel(val label: String) {
     OTHER("기타"),
 }
 
-/**
- * PMS 에서 적재된 예약. 원천은 PMS 이며, 이 서비스는 [externalId] 기준으로 upsert 한다.
- * 게스트 개인정보는 운영에 필요한 최소한(표시용 이름)만 보관한다.
- */
 @Entity
 @Table(name = "reservation")
 class Reservation(
@@ -60,7 +56,6 @@ class Reservation(
     fun overlaps(other: Reservation): Boolean =
         roomId == other.roomId && checkInAt.isBefore(other.checkOutAt) && other.checkInAt.isBefore(checkOutAt)
 
-    /** 게스트 이름 마스킹: 운영 화면에는 성 + 마지막 글자만 노출 */
     val maskedGuestName: String
         get() = when {
             guestName.length <= 1 -> guestName

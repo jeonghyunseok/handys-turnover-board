@@ -1,4 +1,3 @@
-# build
 backend/build/
 backend/.gradle/
 backend/.kotlin/
@@ -9,13 +8,11 @@ frontend/out/
 **/.pytest_cache/
 scripts/.venv/
 scripts/out/
-# terraform
 **/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
-# env / ide
 .env
 .env.*
 !.env.example
@@ -23,3 +20,7 @@ scripts/out/
 .vscode/
 .DS_Store
 *.tsbuildinfo
+
+docs/interview/
+docs/process/
+docs/onepager/

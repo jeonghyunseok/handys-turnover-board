@@ -1,12 +1,3 @@
-"""CLI.
-
-python -m turnover_ops sample   --property GANGNAM --date 2026-12-14 --out out/pms-export.csv
-python -m turnover_ops load     out/pms-export.csv
-python -m turnover_ops simulate --property GANGNAM --date 2026-12-14 --strategy board
-python -m turnover_ops compare  --property GANGNAM --date 2026-12-14
-python -m turnover_ops report   --property GANGNAM --date 2026-12-14
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -15,19 +6,16 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-from . import KST, pms_csv, report, sample_data
+from . import KST, pms_csv, sample_data
 from .api import ApiError, TurnoverApi
 from .safety import terminal
 from .simulate import STRATEGIES, DaySimulation
 
-
 def _api(args) -> TurnoverApi:
     return TurnoverApi(base_url=args.api)
 
-
 def _today() -> date:
     return datetime.now(KST).date()
-
 
 def cmd_sample(args) -> int:
     api = _api(args)
@@ -37,7 +25,6 @@ def cmd_sample(args) -> int:
     pms_csv.write(rows, Path(args.out))
     print(f"{len(rows)}건 → {args.out}")
     return 0
-
 
 def cmd_load(args) -> int:
     parsed = pms_csv.parse_file(Path(args.csv))
@@ -58,15 +45,14 @@ def cmd_load(args) -> int:
         print(f"  ✗ {terminal(r['externalId'])}: {terminal(r['reason'])}", file=sys.stderr)
     return 0 if not (parsed.errors or result["rejected"]) else 2
 
-
-def _seed_day(api: TurnoverApi, code: str, day: date, seed: int) -> dict:
+def _seed_day(api: TurnoverApi, code: str, day: date, seed: int, *, quiet: bool = False) -> dict:
     prop = api.property_by_code(code)
     api.reset(prop["id"])
     rows = sample_data.generate_day(code, api.rooms(prop["id"]), day, seed=seed)
     result = api.import_reservations(rows)
-    print(f"예약 적재: {result['created']}건 (거절 {len(result['rejected'])})")
+    if not quiet:
+        print(f"예약 적재: {result['created']}건 (거절 {len(result['rejected'])})")
     return prop
-
 
 def cmd_simulate(args) -> int:
     api = _api(args)
@@ -85,7 +71,6 @@ def cmd_simulate(args) -> int:
     sim.run()
     return 0
 
-
 def _parse_seeds(spec: str | None, default: int) -> list[int]:
     if not spec:
         return [default]
@@ -94,21 +79,15 @@ def _parse_seeds(spec: str | None, default: int) -> list[int]:
         return list(range(a, b + 1))
     return [int(x) for x in spec.split(",")]
 
-
 def cmd_compare(args) -> int:
     api = _api(args)
     seeds = _parse_seeds(args.seeds, args.seed)
     totals = {k: [0, 0] for k in STRATEGIES}
-    per_seed = []
-    last = {}
+    rows = []
     for seed in seeds:
-        rates = {}
+        results = {}
         for strategy in STRATEGIES:
-            if len(seeds) == 1:
-                print(f"\n=== {strategy} ===")
-            _seed_day(api, args.property, args.date, seed) if len(seeds) == 1 else _seed_day_quiet(
-                api, args.property, args.date, seed
-            )
+            _seed_day(api, args.property, args.date, seed, quiet=True)
             sim = DaySimulation(
                 api,
                 args.property,
@@ -119,66 +98,31 @@ def cmd_compare(args) -> int:
                 verbose=args.verbose,
             )
             r = sim.run()
-            last[strategy] = r
-            totals[strategy][0] += r.metrics["onTime"]
-            totals[strategy][1] += r.metrics["decided"]
-            rates[strategy] = r.metrics
-        per_seed.append((seed, rates))
+            results[strategy] = r
+            totals[strategy][0] += r.on_time
+            totals[strategy][1] += r.decided
+        rows.append((seed, results))
 
     def pct(on, dec):
         return "-" if not dec else f"{on / dec * 100:.1f}%"
 
-    print("\n같은 예약·같은 인력·같은 게스트 행동. 다른 것은 운영 방식뿐")
-    print(
-        "naive = 객실 번호순 + 얼리 체크인 무조건 승인 / "
-        "order = 보드 작업 순번 + 무조건 승인 / "
-        "board = 보드 작업 순번 + 미리보기 후 승인\n"
-    )
-    if len(seeds) == 1:
-        print("| 전략 | 정시 준비율 | SLA 위반 | 평균 경보 리드타임 | 위반 객실 |")
-        print("|---|---|---|---|---|")
-        for r in last.values():
-            m = r.metrics
-            lead = "-" if m["avgEarlyWarningLeadMinutes"] is None else f"{m['avgEarlyWarningLeadMinutes']:.0f}분"
-            print(
-                f"| {r.strategy} | {pct(m['onTime'], m['decided'])} ({m['onTime']}/{m['decided']}) "
-                f"| {m['late']} | {lead} | {', '.join(r.late_rooms) or '-'} |"
-            )
-    else:
-        print("| seed | naive | order | board | board - naive (건) |")
-        print("|---|---|---|---|---|")
-        better = worse = 0
-        for seed, m in per_seed:
-            diff = m["board"]["onTime"] - m["naive"]["onTime"]
-            better += diff > 0
-            worse += diff < 0
-            cells = " | ".join(pct(m[k]["onTime"], m[k]["decided"]) for k in STRATEGIES)
-            print(f"| {seed} | {cells} | {diff:+d} |")
-        cells = " | ".join(f"**{pct(*totals[k])}** ({totals[k][0]}/{totals[k][1]})" for k in STRATEGIES)
-        print(f"| **합계** | {cells} | 개선 {better} · 동일 {len(seeds) - better - worse} · 악화 {worse} |")
+    print("\n같은 예약·같은 인력·같은 게스트 행동. 다른 것은 청소 순서뿐")
+    print("naive = 객실 번호순 / board = 보드 작업 순번\n")
+    print("| seed | naive | board | 차이 (건) | naive 에서 늦은 방 | board 에서 늦은 방 |")
+    print("|---|---|---|---|---|---|")
+    better = worse = 0
+    for seed, r in rows:
+        diff = r["board"].on_time - r["naive"].on_time
+        better += diff > 0
+        worse += diff < 0
+        print(
+            f"| {seed} | {pct(r['naive'].on_time, r['naive'].decided)} | {pct(r['board'].on_time, r['board'].decided)} "
+            f"| {diff:+d} | {', '.join(r['naive'].late_rooms) or '-'} | {', '.join(r['board'].late_rooms) or '-'} |"
+        )
+    cells = " | ".join(f"**{pct(*totals[k])}** ({totals[k][0]}/{totals[k][1]})" for k in STRATEGIES)
+    print(f"| **합계** | {cells} | 개선 {better} · 동일 {len(seeds) - better - worse} · 악화 {worse} | | |")
     print("\n※ 마지막 실행(board) 결과가 보드에 남아 있습니다.")
     return 0
-
-
-def _seed_day_quiet(api: TurnoverApi, code: str, day: date, seed: int) -> None:
-    prop = api.property_by_code(code)
-    api.reset(prop["id"])
-    api.import_reservations(sample_data.generate_day(code, api.rooms(prop["id"]), day, seed=seed))
-
-
-def cmd_report(args) -> int:
-    api = _api(args)
-    prop = api.property_by_code(args.property)
-    metrics = api.metrics(prop["id"], args.date, args.date)
-    board = api.board(prop["id"], args.date)
-    md = report.render(prop["name"], args.date, metrics, board)
-    out = Path(args.out or f"out/sla-report-{args.property}-{args.date}.md")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(md, encoding="utf-8")
-    print(md)
-    print(f"→ {out}")
-    return 0
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="turnover-ops", description="턴오버 보드 운영 자동화")
@@ -210,17 +154,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_simulate)
 
-    p = sub.add_parser("compare", help="naive vs board 전략 비교 (데모 모드 필요)")
+    p = sub.add_parser("compare", help="객실 번호순 vs 보드 작업 순번 비교 (데모 모드 필요)")
     common(p)
     p.add_argument("--seeds", help="여러 시나리오 반복: 1-20 또는 1,3,5")
     p.add_argument("--housekeepers", type=int)
     p.add_argument("--verbose", action="store_true")
     p.set_defaults(func=cmd_compare)
-
-    p = sub.add_parser("report", help="일일 SLA 리포트(마크다운)")
-    common(p)
-    p.add_argument("--out")
-    p.set_defaults(func=cmd_report)
 
     args = parser.parse_args(argv)
     try:
@@ -231,7 +170,6 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as e:
         print(f"연결 실패({args.api}): {e}", file=sys.stderr)
         return 1
-
 
 if __name__ == "__main__":
     sys.exit(main())

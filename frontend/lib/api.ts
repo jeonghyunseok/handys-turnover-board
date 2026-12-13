@@ -1,4 +1,4 @@
-import type { Board, Housekeeper, Property, ScheduleImpact, SlaMetrics, Turnover, TurnoverAction, TurnoverEvent } from "./types";
+import type { Arrival, AssistantReply, Board, EventItem, Housekeeper, Property, Turnover, TurnoverAction, TurnoverDetail } from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -9,7 +9,6 @@ export class ApiError extends Error {
   }
 }
 
-/** HTTP 헤더는 latin-1 만 허용 → 한글 이름은 퍼센트 인코딩 (백엔드가 디코딩) */
 function headers(actor?: string): HeadersInit {
   const h: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
   if (actor) h["X-Actor"] = encodeURIComponent(actor);
@@ -35,19 +34,21 @@ export const api = {
   board: (propertyId: number, date?: string) => request<Board>(`/api/properties/${propertyId}/board${qs({ date })}`),
   tasks: (propertyId: number, name: string, date?: string) =>
     request<Turnover[]>(`/api/properties/${propertyId}/housekeepers/${encodeURIComponent(name)}/tasks${qs({ date })}`),
-  metrics: (propertyId: number, from?: string, to?: string) =>
-    request<SlaMetrics>(`/api/properties/${propertyId}/metrics${qs({ from, to })}`),
-  events: (turnoverId: number) => request<TurnoverEvent[]>(`/api/turnovers/${turnoverId}/events`),
-  transition: (turnoverId: number, action: TurnoverAction, actor: string, note?: string, expectedVersion?: number) =>
+
+  transition: (turnoverId: number, action: TurnoverAction, expectedVersion?: number, reason?: string) =>
     request<Turnover>(`/api/turnovers/${turnoverId}/transitions`, {
       method: "POST",
-      actor,
-      body: JSON.stringify({ action, note, expectedVersion }),
+      body: JSON.stringify({ action, expectedVersion, reason }),
     }),
-  assign: (turnoverId: number, assignee: string | null, actor: string) =>
-    request<Turnover>(`/api/turnovers/${turnoverId}/assignee`, { method: "PUT", actor, body: JSON.stringify({ assignee }) }),
-  scheduleImpact: (reservationId: number, change: { checkInAt?: string; checkOutAt?: string }) =>
-    request<ScheduleImpact>(`/api/reservations/${reservationId}/schedule-impact${qs(change)}`),
-  reschedule: (reservationId: number, change: { checkInAt?: string; checkOutAt?: string }, actor: string) =>
-    request(`/api/reservations/${reservationId}/schedule`, { method: "PATCH", actor, body: JSON.stringify(change) }),
+  detail: (turnoverId: number) => request<TurnoverDetail>(`/api/turnovers/${turnoverId}`),
+  assign: (turnoverId: number, assignee: string | null, reason: string, expectedVersion: number) =>
+    request<Turnover>(`/api/turnovers/${turnoverId}/assignee`, {
+      method: "POST",
+      body: JSON.stringify({ assignee, reason, expectedVersion }),
+    }),
+  events: (propertyId: number, date?: string) => request<EventItem[]>(`/api/properties/${propertyId}/events${qs({ date })}`),
+  assistant: (reservationCode: string, message: string) =>
+    request<AssistantReply>("/api/guest/assistant", { method: "POST", body: JSON.stringify({ reservationCode, message }) }),
+
+  demoArrivals: (propertyId: number) => request<Arrival[]>(`/api/demo/properties/${propertyId}/arrivals`),
 };

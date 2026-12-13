@@ -8,7 +8,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ProductionSafetyGuardTest {
-    /** 한글 메서드 안에서 inline assertThrows 를 쓰면 비 UTF-8 로케일에서 클래스 파일명이 깨져 헬퍼로 분리 */
     private fun startupFailure(guard: ProductionSafetyGuard): IllegalStateException =
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException::class.java, guard::verify)
 

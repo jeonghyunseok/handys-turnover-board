@@ -10,18 +10,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-enum class TurnoverEventType {
-    /** 상태 전이 */
-    TRANSITION,
-
-    /** 위험 감시가 올린 경보 */
-    ALERT,
-
-    /** 예약 변경 등 맥락 기록 */
-    NOTE,
-}
-
-/** 턴오버 이력. append-only. 지표와 사후 분석(청소 실측 시간 등)의 원천 데이터. */
 @Entity
 @Table(name = "turnover_event")
 class TurnoverEvent(
@@ -29,22 +17,37 @@ class TurnoverEvent(
     val turnoverId: Long,
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    val type: TurnoverEventType,
+    val action: TurnoverEventType,
     @Enumerated(EnumType.STRING)
-    @Column
-    val action: TurnoverAction? = null,
+    @Column(name = "from_status", nullable = false)
+    val fromStatus: TurnoverStatus,
     @Enumerated(EnumType.STRING)
-    @Column(name = "from_status")
-    val fromStatus: TurnoverStatus? = null,
-    @Enumerated(EnumType.STRING)
-    @Column(name = "to_status")
-    val toStatus: TurnoverStatus? = null,
+    @Column(name = "to_status", nullable = false)
+    val toStatus: TurnoverStatus,
     @Column(nullable = false)
     val actor: String,
-    @Column
-    val message: String? = null,
     @Column(name = "occurred_at", nullable = false)
     val occurredAt: Instant,
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    val source: EventSource = EventSource.MANUAL,
+
+    @Column
+    val note: String? = null,
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     val id: Long = 0,
 )
+
+enum class TurnoverEventType(val label: String) {
+    CHECK_OUT("퇴실 확인"),
+    START_CLEANING("청소 시작"),
+    FINISH_CLEANING("청소 완료"),
+    ASSIGN("담당 변경"),
+    ;
+
+    companion object {
+        fun of(action: TurnoverAction) = valueOf(action.name)
+    }
+}
+
+enum class EventSource(val label: String) { DOORLOCK("도어락"), MANUAL("직접") }

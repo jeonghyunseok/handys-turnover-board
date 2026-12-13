@@ -1,5 +1,3 @@
-# 2개 AZ, 퍼블릭(ALB) / 프라이빗(ECS 태스크·RDS) 서브넷.
-# NAT 는 비용 때문에 1개만 둔다 (AZ 장애 시 프라이빗 아웃바운드 중단을 감수 → README 트레이드오프 참고)
 data "aws_availability_zones" "available" {
   state = "available"
 }
@@ -78,7 +76,6 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
-# VPC Flow Logs: 사고 시 "어디서 어디로 연결됐나"를 추적할 수 있게 거부된 트래픽을 남긴다
 resource "aws_cloudwatch_log_group" "flow" {
   name              = "/vpc/${var.name}/flow"
   retention_in_days = 30

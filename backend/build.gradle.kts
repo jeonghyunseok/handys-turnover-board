@@ -28,6 +28,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.6")
     implementation("org.flywaydb:flyway-core")
     implementation("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
@@ -54,5 +55,4 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
-// 실행 가능한 bootJar 하나만 만든다 (컨테이너 이미지에서 jar 를 고르지 않도록)
 tasks.named<Jar>("jar") { enabled = false }

@@ -21,9 +21,6 @@ module "database" {
   multi_az                  = var.db_multi_az
 }
 
-# 프런트 서버(BFF)·PMS 동기화와 백엔드가 공유하는 서비스 토큰.
-# 값은 Terraform 에 두지 않는다 (tfstate 에 평문으로 남기 때문). 생성 후 CLI 로 넣는다:
-#   aws secretsmanager put-secret-value --secret-id turnover-prod/api-token --secret-string "$(openssl rand -hex 32)"
 resource "aws_secretsmanager_secret" "api_token" {
   name                    = "${local.name}/api-token"
   description             = "turnover API service token (BFF, PMS sync)"

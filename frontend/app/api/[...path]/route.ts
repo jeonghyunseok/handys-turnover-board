@@ -1,12 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FORWARDED_REQUEST_HEADERS, FORWARDED_RESPONSE_HEADERS, isAllowed } from "@/lib/proxyPolicy";
+import { FORWARDED_REQUEST_HEADERS, FORWARDED_RESPONSE_HEADERS, isAllowed, isKnownPath, roleFrom } from "@/lib/proxyPolicy";
 
-/**
- * BFF 프록시: 브라우저 → (이 라우트) → 백엔드.
- * - 서비스 토큰(API_TOKEN)은 서버 환경변수로만 읽고 응답·번들에 절대 싣지 않는다
- * - 허용 목록에 없는 메서드·경로는 백엔드에 닿기 전에 404
- * - 백엔드 주소(API_BASE_URL)는 런타임 값이라 이미지 하나로 환경을 바꿀 수 있다
- */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -18,9 +12,14 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   try {
     joined = path.map((p) => encodeURIComponent(decodeURIComponent(p))).join("/");
   } catch {
-    joined = ""; // 잘못된 퍼센트 인코딩
+    joined = "";
   }
-  if (!joined || !isAllowed(req.method, joined)) {
+
+  const role = roleFrom(req.cookies.get("role")?.value);
+  if (!joined || !isAllowed(req.method, joined, role)) {
+    if (joined && isKnownPath(req.method, joined)) {
+      return NextResponse.json({ title: "forbidden", status: 403, detail: "이 권한으로는 쓸 수 없는 기능입니다." }, { status: 403 });
+    }
     return NextResponse.json({ title: "not-found", status: 404 }, { status: 404 });
   }
 
@@ -35,6 +34,10 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   }
   const token = process.env.API_TOKEN;
   if (token) headers.set("x-api-token", token);
+  headers.set("x-actor-role", role);
+
+  const actor = req.cookies.get("actor")?.value;
+  headers.set("x-actor", actor && /^[\w%.-]{1,150}$/.test(actor) ? actor : encodeURIComponent(role === "MANAGER" ? "지점 매니저" : role));
 
   let body: ArrayBuffer | undefined;
   if (req.method !== "GET" && req.method !== "HEAD") {
@@ -48,7 +51,6 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   try {
     upstream = await fetch(target, { method: req.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(15_000) });
   } catch {
-    // 백엔드 주소·오류 내용은 브라우저에 노출하지 않는다
     return NextResponse.json({ title: "upstream-unavailable", status: 502, detail: "서버에 연결하지 못했습니다." }, { status: 502 });
   }
 

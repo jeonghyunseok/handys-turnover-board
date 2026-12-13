@@ -1,4 +1,3 @@
-# RDS PostgreSQL. 마스터 비밀번호는 RDS 가 Secrets Manager 에 직접 만들고 회전한다 (tfstate 에 비밀번호가 남지 않음)
 resource "aws_db_subnet_group" "this" {
   name       = var.name
   subnet_ids = var.subnet_ids
@@ -17,7 +16,6 @@ resource "aws_vpc_security_group_ingress_rule" "from_app" {
   to_port                      = 5432
 }
 
-# 평문 접속 거부 (TLS 강제)
 resource "aws_db_parameter_group" "this" {
   name   = var.name
   family = "postgres16"

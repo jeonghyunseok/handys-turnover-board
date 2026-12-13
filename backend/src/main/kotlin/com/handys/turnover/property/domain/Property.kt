@@ -11,7 +11,6 @@ import jakarta.persistence.Table
 import org.springframework.data.jpa.repository.JpaRepository
 import java.time.ZoneId
 
-/** 지점 */
 @Entity
 @Table(name = "property")
 class Property(
@@ -27,7 +26,6 @@ class Property(
     val zoneId: ZoneId get() = ZoneId.of(timezone)
 }
 
-/** 객실 */
 @Entity
 @Table(name = "room")
 class Room(
@@ -44,7 +42,6 @@ class Room(
     val id: Long = 0,
 )
 
-/** 하우스키퍼 (현장 인력) */
 @Entity
 @Table(name = "housekeeper")
 class Housekeeper(

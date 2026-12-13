@@ -1,12 +1,3 @@
-"""데모용 하루치 예약 생성.
-
-현실적인 하루를 재현한다:
-- 대부분 11:00 체크아웃 / 15:00 체크인
-- 일부 레이트 체크아웃(12:00), 얼리 체크인(13:00~14:00), 연박(오늘 턴오버 없음), 후속 예약 없음
-- 펜트하우스처럼 청소가 긴 객실에 이른 체크인이 걸리면 위험해진다
-seed 가 같으면 항상 같은 데이터가 나온다.
-"""
-
 from __future__ import annotations
 
 import random
@@ -35,25 +26,17 @@ GIVEN = [
 ]
 CHANNEL_WEIGHTS = [("AIRBNB", 40), ("AGODA", 20), ("BOOKING", 15), ("YANOLJA", 15), ("DIRECT", 10)]
 
-
 def _at(day: date, hhmm: str) -> datetime:
     h, m = map(int, hhmm.split(":"))
     return datetime.combine(day, time(h, m), KST)
 
-
 def _guest(rng: random.Random) -> str:
     return rng.choice(SURNAMES) + rng.choice(GIVEN)
-
 
 def _channel(rng: random.Random) -> str:
     return rng.choices([c for c, _ in CHANNEL_WEIGHTS], weights=[w for _, w in CHANNEL_WEIGHTS])[0]
 
-
 def generate_day(property_code: str, rooms: list[dict], day: date, seed: int = 7, prefix: str = "PMS") -> list[dict]:
-    """객실 목록과 날짜로 예약 행(적재 형식)을 만든다.
-
-    rooms: [{"number": "301", "type": "STUDIO"}, ...]
-    """
     rng = random.Random(f"{seed}:{property_code}:{day}")
     rows: list[dict] = []
     seq = 0
@@ -78,15 +61,15 @@ def generate_day(property_code: str, rooms: list[dict], day: date, seed: int = 7
         number, room_type = room["number"], room["type"]
         roll = rng.random()
 
-        if roll < 0.12:  # 연박: 오늘 턴오버 없음
+        if roll < 0.12:
             add(number, _at(day - timedelta(days=1), "15:00"), _at(day + timedelta(days=1), "11:00"))
             continue
 
-        checkout = "12:00" if rng.random() < 0.12 else "11:00"  # 레이트 체크아웃 승인분
+        checkout = "12:00" if rng.random() < 0.12 else "11:00"
         nights_before = rng.choice([1, 1, 2, 3])
         add(number, _at(day - timedelta(days=nights_before), "15:00"), _at(day, checkout))
 
-        if roll < 0.22:  # 오늘 후속 예약 없음 (공실)
+        if roll < 0.22:
             continue
 
         if room_type in ("PENTHOUSE", "FAMILY"):

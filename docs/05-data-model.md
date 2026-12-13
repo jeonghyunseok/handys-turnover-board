@@ -1,0 +1,58 @@
+# 05. 데이터 구조
+
+원칙 하나: **바뀌는 것은 저장하지 않고 계산한다. 나중에 "그때 맞았나"를 따질 값만 그 순간에 찍어 둔다.**
+
+```mermaid
+erDiagram
+  property ||--o{ room : has
+  property ||--o{ housekeeper : has
+  room ||--o{ reservation : booked
+  reservation ||--o| turnover : "outbound (나가는 예약)"
+  turnover ||--o{ turnover_event : history
+  reservation ||--o{ early_checkin_inquiry : asks
+
+  reservation {
+    string external_id UK "PMS 예약번호 (upsert 기준)"
+    timestamptz check_in_at
+    timestamptz check_out_at
+    string status "CONFIRMED | CANCELLED"
+    long version
+  }
+  turnover {
+    date business_date "나가는 날 (지점 로컬)"
+    string status "WAITING_CHECKOUT > DIRTY > CLEANING > READY"
+    string assignee "청소를 시작한 사람"
+    timestamptz checked_out_at
+    timestamptz cleaning_started_at
+    timestamptz ready_at
+    timestamptz deadline_at_ready "스냅샷: 정시 판정"
+    timestamptz predicted_ready_at_checkout "스냅샷: 예측 오차"
+    long version "낙관적 잠금"
+  }
+  early_checkin_inquiry {
+    timestamptz asked_at
+    timestamptz requested_at
+    string answer "AVAILABLE | LATER | REGULAR | HANDOFF"
+    timestamptz offered_at
+    timestamptz predicted_ready_at
+    string handled_by "BOT | STAFF"
+  }
+```
+
+## 저장 vs 계산
+
+| 값 | 저장? | 이유 |
+|---|---|---|
+| 다음 입실 시각(inbound) | 계산 | 얼리 체크인·당일 예약·취소로 계속 바뀐다. 저장하면 두 곳이 어긋난다 |
+| 마감 = 입실 − 15분 | 계산 | 위와 같다 |
+| 입실 가능 예상 시각·여유·순번 | 계산 | 지금 시각과 인원에 따라 매번 바뀐다 |
+| READY 순간의 마감 | **스냅샷** | 나중에 예약이 바뀌어도 "그때 정시였나"는 바뀌면 안 된다 |
+| 퇴실 확인 순간의 예측 | **스냅샷** | 예측이 맞았는지(오차)를 재려면 그때 낸 값이 남아야 한다 |
+| 이른 입실 문의와 답 | **기록** | 하루 몇 건인지, 사람 없이 끝난 비율이 몇인지 — 가정을 실측으로 바꾸는 데이터 |
+
+## 인덱스와 양
+
+- `turnover(property_id, business_date)` — 보드는 항상 "지점·하루" 단위로 읽는다.
+- `reservation(room_id, check_in_at)` — 방마다 다음 입실 하나를 찾는다.
+- `early_checkin_inquiry(property_id, asked_at)` — 하루 문의 집계.
+- 하루 턴오버 1,600건 · 이벤트 4,800건 · 문의 약 110건 → 1년 약 250만 행, 1–2GB. 파티셔닝 없이 RDS 하나로 충분 ([04](04-metrics-and-load.md)).

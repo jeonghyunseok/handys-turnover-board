@@ -13,18 +13,10 @@ import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import java.security.MessageDigest
 
-/**
- * 서비스 간 인증.
- *
- * 사용자 로그인(SSO)은 과제 범위 밖이지만, 백엔드가 인터넷에 그대로 열려 있으면 누구나 ALB 로 직접
- * 예약을 적재하거나 객실을 '입실 가능'으로 바꿀 수 있다. 그래서 백엔드는 **프런트엔드 서버(BFF)와
- * PMS 동기화 스크립트만** 호출할 수 있게, 서버끼리만 아는 토큰을 요구한다. 브라우저에는 토큰이 내려가지 않는다.
- */
 @ConfigurationProperties("app.security")
 data class SecurityProperties(
-    /** 비어 있으면 토큰 검사를 하지 않는다 (로컬 개발 전용). */
     val apiToken: String = "",
-    /** true 면 운영 안전 조건을 만족하지 않을 때 기동을 거부한다 (ECS 에서 true). */
+
     val required: Boolean = false,
 ) {
     val enabled: Boolean get() = apiToken.isNotBlank()
@@ -41,7 +33,7 @@ class ApiTokenFilter(private val props: SecurityProperties) : OncePerRequestFilt
 
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
         val given = request.getHeader(API_TOKEN_HEADER)?.toByteArray(Charsets.UTF_8)
-        // 길이·내용 비교를 상수 시간으로 (타이밍으로 토큰을 추측하지 못하게)
+
         if (given != null && MessageDigest.isEqual(given, expected)) {
             chain.doFilter(request, response)
             return
@@ -53,12 +45,6 @@ class ApiTokenFilter(private val props: SecurityProperties) : OncePerRequestFilt
     }
 }
 
-/**
- * 운영 배포 안전장치. 설정 실수 한 번이 사고로 이어지는 조합을 기동 시점에 막는다.
- * - 토큰 없이 API 공개
- * - 데모 시계(누구나 서버 시각을 옮길 수 있음)로 운영
- * - 로컬 기본 DB 비밀번호로 운영
- */
 @Component
 class ProductionSafetyGuard(private val props: SecurityProperties, private val env: Environment) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -84,15 +70,9 @@ class ProductionSafetyGuard(private val props: SecurityProperties, private val e
     }
 }
 
-/** 사용자 입력을 이력·로그에 남기기 전에 제어문자(줄바꿈 포함)를 제거한다. 로그 위조·화면 깨짐 방지. */
 fun String.stripControlChars(keepNewlines: Boolean = false): String =
     filter { c -> !c.isISOControl() || (keepNewlines && c == '\n') }
 
-/**
- * JSON 본문 크기 상한. 폼 크기 제한(max-http-form-post-size)은 JSON 에 적용되지 않아서,
- * 거대한 본문 하나로 메모리를 소진시키는 요청을 파싱 전에 413 으로 거절한다.
- * (예약 5,000건 ≈ 1.5MB 이므로 여유 있게 5MB)
- */
 @Component
 class RequestSizeLimitFilter : OncePerRequestFilter() {
     override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {

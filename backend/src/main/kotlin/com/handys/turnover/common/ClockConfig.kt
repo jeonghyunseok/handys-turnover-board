@@ -9,11 +9,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicReference
 
-/**
- * 모든 "현재 시각"은 주입된 [Clock] 에서 얻는다.
- * - 운영: 시스템 시계
- * - 데모(app.clock.mode=demo): 시뮬레이터가 하루를 빠르게 재생할 수 있도록 조작 가능한 시계
- */
 @Configuration
 class ClockConfig {
     @Bean

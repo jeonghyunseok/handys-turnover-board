@@ -1,0 +1,221 @@
+.card {
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+
+  overflow: clip;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+.controls {
+  display: flex;
+  gap: var(--space-2);
+}
+.input {
+  height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: var(--text-13);
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+input.input {
+  width: 120px;
+}
+.input:focus {
+  outline: none;
+  border-color: var(--color-ink);
+}
+
+.scroll {
+  overflow-x: clip;
+}
+
+.table {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+  font-size: var(--text-14);
+}
+
+.table thead th {
+  position: sticky;
+  top: var(--topbar-height);
+  z-index: 2;
+}
+.table th {
+  height: 44px;
+  padding: 0 var(--space-4);
+  background: var(--color-fill);
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  font-size: var(--text-13);
+  font-weight: var(--weight-semibold);
+  color: var(--color-text-2);
+  white-space: nowrap;
+}
+.table td {
+  height: 52px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+  white-space: nowrap;
+}
+.body {
+  cursor: pointer;
+  background: var(--color-bg);
+  transition: background-color var(--duration-emphasis) var(--ease-standard);
+}
+.body:hover {
+  background: var(--color-fill);
+  transition-duration: var(--duration-fast);
+}
+.changed {
+  background: var(--tag-info-bg);
+  transition-duration: var(--duration-fast);
+}
+.body:has(.reasonRow) tr:first-child td {
+  border-bottom: 0;
+}
+.reasonRow td {
+  height: auto;
+  padding: 0 var(--space-4) var(--space-3);
+  white-space: normal;
+  font-size: var(--text-13);
+  color: var(--color-text-3);
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.table th.num .sort {
+  margin-left: auto;
+}
+.strong {
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.muted {
+  color: var(--color-text-3);
+}
+.room {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.room strong {
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.room span {
+  font-size: var(--text-12);
+  color: var(--color-text-3);
+}
+
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sort svg path {
+  fill: var(--color-text-disabled);
+  transition: fill var(--duration-fast) var(--ease-standard);
+}
+.sort:hover svg path {
+  fill: var(--color-text-3);
+}
+.sortActive {
+  color: var(--color-link);
+}
+.sort svg path.on {
+  fill: var(--color-link);
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-10) 0;
+  text-align: center;
+  color: var(--color-text-3);
+}
+
+.cards {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cardRow {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-4);
+  border: 0;
+  border-top: 1px solid var(--color-line);
+  background: var(--color-bg);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+.cardRow:active {
+  background: var(--color-fill);
+}
+.cardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.cardTags {
+  display: flex;
+  gap: var(--space-1);
+}
+.cardFacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-13);
+  color: var(--color-text-3);
+}
+.cardFacts b {
+  color: var(--color-ink);
+}
+.cardReason {
+  font-size: var(--text-12);
+  color: var(--color-text-3);
+}
+
+@media (max-width: 760px) {
+  .scroll {
+    display: none;
+  }
+  .cards {
+    display: block;
+  }
+}
+
+@media (max-width: 640px) {
+  .toolbar {
+    padding: var(--space-3);
+  }
+  .controls {
+    width: 100%;
+  }
+  .controls > * {
+    flex: 1;
+  }
+}

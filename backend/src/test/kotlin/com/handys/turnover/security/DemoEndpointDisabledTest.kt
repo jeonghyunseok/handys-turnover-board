@@ -8,7 +8,6 @@ import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.put
 
-/** 운영 시계(system)에서는 서버 시각을 옮기는 데모 API 자체가 만들어지지 않는다. */
 @SpringBootTest(properties = ["app.clock.mode=system"])
 @AutoConfigureMockMvc
 @ActiveProfiles("test")

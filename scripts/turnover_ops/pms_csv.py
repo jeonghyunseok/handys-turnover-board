@@ -1,13 +1,3 @@
-"""PMS 예약 export(CSV) 파싱·검증.
-
-PMS 마다 export 형식이 다르다는 가정 하에, 이 모듈이 "외부 형식 → 내부 적재 형식" 경계를 맡는다.
-실제 PMS API 로 바꿀 때 이 모듈만 교체하면 된다.
-
-기대 형식 (헤더 한글, 지점 로컬 시각):
-    예약번호,지점코드,객실번호,채널,투숙객,체크인,체크아웃,상태
-    HX-1001,GANGNAM,301,에어비앤비,홍길동,2026-12-13 15:00,2026-12-14 11:00,확정
-"""
-
 from __future__ import annotations
 
 import csv
@@ -46,7 +36,6 @@ STATUSES = {
 
 DATETIME_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y/%m/%d %H:%M", "%Y.%m.%d %H:%M")
 
-
 @dataclass
 class ParseError:
     line: int
@@ -56,12 +45,10 @@ class ParseError:
     def __str__(self) -> str:
         return f"{self.line}행 [{self.external_id or '-'}] {self.message}"
 
-
 @dataclass
 class ParseResult:
     rows: list[dict] = field(default_factory=list)
     errors: list[ParseError] = field(default_factory=list)
-
 
 def parse_datetime(value: str, tz: tzinfo = KST) -> datetime:
     value = value.strip()
@@ -70,17 +57,15 @@ def parse_datetime(value: str, tz: tzinfo = KST) -> datetime:
             return datetime.strptime(value, fmt).replace(tzinfo=tz)
         except ValueError:
             continue
-    try:  # ISO 8601 (오프셋 포함 가능)
+    try:
         dt = datetime.fromisoformat(value)
         return dt if dt.tzinfo else dt.replace(tzinfo=tz)
     except ValueError:
         raise ValueError(f"시각 형식을 알 수 없음: '{value}'") from None
 
-
 def parse(text: str, tz: tzinfo = KST) -> ParseResult:
-    """CSV 텍스트를 적재용 dict 목록으로 변환한다. 행 단위로 검증해 잘못된 행만 오류로 모은다."""
     result = ParseResult()
-    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))  # 엑셀 저장 시 붙는 BOM 제거
+    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
     missing = [h for h in HEADERS if h not in (reader.fieldnames or [])]
     if missing:
         result.errors.append(ParseError(1, "", f"필수 헤더 누락: {', '.join(missing)}"))
@@ -124,9 +109,7 @@ def parse(text: str, tz: tzinfo = KST) -> ParseResult:
         )
     return result
 
-
-MAX_FILE_BYTES = 20 * 1024 * 1024  # 하루치 export 는 수백 KB. 잘못된 파일로 메모리를 소진하지 않게
-
+MAX_FILE_BYTES = 20 * 1024 * 1024
 
 def parse_file(path: Path, tz: tzinfo = KST) -> ParseResult:
     size = path.stat().st_size
@@ -134,9 +117,7 @@ def parse_file(path: Path, tz: tzinfo = KST) -> ParseResult:
         raise ValueError(f"파일이 너무 큽니다 ({size // 1024 // 1024}MB > {MAX_FILE_BYTES // 1024 // 1024}MB)")
     return parse(path.read_text(encoding="utf-8-sig"), tz)
 
-
 def write(rows: list[dict], path: Path) -> None:
-    """적재 형식 dict 를 다시 PMS export 형식 CSV 로 쓴다 (샘플 데이터 생성용)."""
     reverse_channel = {
         "AIRBNB": "에어비앤비",
         "AGODA": "아고다",

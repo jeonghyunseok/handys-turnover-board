@@ -15,14 +15,10 @@ import org.springframework.test.web.servlet.post
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-/**
- * 공격 시나리오가 실제로 막히는지 확인한다. 토큰을 켠 별도 컨텍스트에서 실행.
- */
 @SpringBootTest(properties = ["app.security.api-token=test-token-0123456789"])
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class ApiSecurityTest(@Autowired private val mvc: MockMvc) {
-
     @Test
     fun `토큰 없이 API 를 직접 호출하면 401`() {
         mvc.get("/api/properties").andExpect { status { isUnauthorized() } }

@@ -1,4 +1,3 @@
-# Fargate 서비스 + ALB. 백엔드 API 한 개만 ECS 에 올리고 프런트엔드는 Vercel 에 둔다.
 data "aws_region" "current" {}
 
 locals {
@@ -18,7 +17,6 @@ resource "aws_cloudwatch_log_group" "this" {
   retention_in_days = 30
 }
 
-# ---------- 보안그룹: 인터넷 → ALB(80/443) → 태스크(8080) ----------
 resource "aws_security_group" "alb" {
   name   = "${var.name}-alb"
   vpc_id = var.vpc_id
@@ -61,7 +59,6 @@ resource "aws_vpc_security_group_ingress_rule" "task_from_alb" {
   to_port                      = var.container_port
 }
 
-# 태스크가 나갈 수 있는 곳을 최소화: HTTPS(ECR·Secrets Manager·CloudWatch) 와 DB(5432, VPC 내부) 만
 resource "aws_vpc_security_group_egress_rule" "task_https" {
   security_group_id = aws_security_group.task.id
   cidr_ipv4         = "0.0.0.0/0"
@@ -78,13 +75,11 @@ resource "aws_vpc_security_group_egress_rule" "task_db" {
   to_port           = 5432
 }
 
-# ---------- ALB ----------
 resource "aws_lb" "this" {
   name               = var.name
   load_balancer_type = "application"
   subnets            = var.public_subnet_ids
   security_groups    = [aws_security_group.alb.id]
-  # 비정상 헤더(요청 밀반입·헤더 주입 시도)는 ALB 에서 버린다
   drop_invalid_header_fields = true
   enable_deletion_protection = true
 }
@@ -104,7 +99,6 @@ resource "aws_lb_target_group" "this" {
   deregistration_delay = 30
 }
 
-# HTTP 는 항상 HTTPS 로 리다이렉트. 서비스 토큰이 평문으로 인터넷을 지나가지 않게 한다
 resource "aws_lb_listener" "http" {
   load_balancer_arn = aws_lb.this.arn
   port              = 80
@@ -131,7 +125,6 @@ resource "aws_lb_listener" "https" {
   }
 }
 
-# ---------- IAM ----------
 data "aws_iam_policy_document" "assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -152,7 +145,6 @@ resource "aws_iam_role_policy_attachment" "execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
-# DB 비밀번호 시크릿만 읽을 수 있게 한다
 data "aws_iam_policy_document" "read_db_secret" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
@@ -171,7 +163,6 @@ resource "aws_iam_role" "task" {
   assume_role_policy = data.aws_iam_policy_document.assume.json
 }
 
-# ---------- 태스크 / 서비스 ----------
 resource "aws_ecs_task_definition" "this" {
   family                   = var.name
   requires_compatibilities = ["FARGATE"]
@@ -185,7 +176,6 @@ resource "aws_ecs_task_definition" "this" {
     cpu_architecture        = "X86_64"
   }
 
-  # 루트 파일시스템은 읽기 전용, 쓰기는 /tmp(태스크 수명 동안만 존재)만
   volume {
     name = "tmp"
   }
@@ -199,7 +189,6 @@ resource "aws_ecs_task_definition" "this" {
       { name = "DB_URL", value = var.db_jdbc_url },
       { name = "DB_USERNAME", value = var.db_username },
       { name = "CLOCK_MODE", value = "system" },
-      # 토큰 미설정·데모 시계·기본 DB 비밀번호면 애플리케이션이 기동을 거부한다
       { name = "SECURITY_REQUIRED", value = "true" },
       { name = "CORS_ALLOWED_ORIGINS", value = join(",", var.cors_allowed_origins) },
     ]
@@ -228,8 +217,6 @@ resource "aws_ecs_service" "this" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.this.arn
   launch_type     = "FARGATE"
-  # RiskMonitor(@Scheduled)가 태스크마다 돌기 때문에 지금은 1개.
-  # 2개 이상으로 늘리려면 ShedLock 등 분산 락을 먼저 넣는다 (README "알려진 한계")
   desired_count                     = var.desired_count
   health_check_grace_period_seconds = 60
 
@@ -253,7 +240,6 @@ resource "aws_ecs_service" "this" {
   depends_on = [aws_lb_listener.http]
 }
 
-# ---------- WAF: 흔한 공격 패턴 + IP 당 요청 수 제한 ----------
 resource "aws_wafv2_web_acl" "this" {
   name  = var.name
   scope = "REGIONAL"
@@ -300,7 +286,6 @@ resource "aws_wafv2_web_acl" "this" {
     }
   }
 
-  # 5분에 IP 당 2,000 요청 초과 시 차단 (토큰 무차별 대입·과도한 폴링 방어)
   rule {
     name     = "rate-limit"
     priority = 3

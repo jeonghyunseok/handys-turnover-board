@@ -1,0 +1,157 @@
+package com.handys.turnover
+
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.handys.turnover.common.MutableClock
+import com.handys.turnover.property.domain.PropertyRepository
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.http.MediaType
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class DoorLockAndAccessIntegrationTest {
+    @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var om: ObjectMapper
+    @Autowired lateinit var jdbc: JdbcTemplate
+    @Autowired lateinit var clock: MutableClock
+    @Autowired lateinit var properties: PropertyRepository
+
+    private val kst = ZoneId.of("Asia/Seoul")
+    private val day = LocalDate.of(2026, 12, 14)
+    private var gangnam = 0L
+
+    private fun kst(hhmm: String, date: LocalDate = day): Instant =
+        date.atTime(hhmm.substringBefore(':').toInt(), hhmm.substringAfter(':').toInt()).atZone(kst).toInstant()
+
+    @BeforeEach
+    fun clean() {
+        jdbc.execute("delete from early_checkin_inquiry; delete from turnover_event; delete from turnover; delete from reservation;")
+        gangnam = properties.findByCode("GANGNAM")!!.id
+        clock.set(kst("09:00"))
+
+        val rows = listOf(
+            row("R-OUT-301", "301", kst("15:00", day.minusDays(1)), kst("11:00")),
+            row("R-IN-301", "301", kst("15:00"), kst("11:00", day.plusDays(1))),
+        )
+        mvc.post("/api/reservations/import") {
+            contentType = MediaType.APPLICATION_JSON
+            content = om.writeValueAsString(mapOf("reservations" to rows))
+        }.andExpect { status { isOk() } }
+    }
+
+    private fun row(id: String, room: String, checkIn: Instant, checkOut: Instant) = mapOf(
+        "externalId" to id, "propertyCode" to "GANGNAM", "roomNumber" to room, "channel" to "AIRBNB",
+        "guestName" to "홍길동", "checkInAt" to checkIn.toString(), "checkOutAt" to checkOut.toString(),
+    )
+
+    private fun room301(): JsonNode = om.readTree(
+        mvc.get("/api/properties/$gangnam/board?date=$day").andExpect { status { isOk() } }.andReturn().response.contentAsString,
+    )["turnovers"].first { it["room"]["number"].asText() == "301" }
+
+    private fun door(kind: String, staff: String? = null): JsonNode {
+        val roomId = room301()["room"]["id"].asLong()
+        val res = mvc.post("/api/doorlock/events") {
+            contentType = MediaType.APPLICATION_JSON
+            content = om.writeValueAsString(mapOf("roomId" to roomId, "kind" to kind, "staffName" to staff))
+        }.andExpect { status { isOk() } }.andReturn().response.contentAsString
+        return om.readTree(res)
+    }
+
+    @Test
+    fun `도어락 기록만으로 퇴실 - 청소 시작 - 청소 완료가 기록된다`() {
+        clock.set(kst("11:05")); assertEquals("CHECK_OUT", door("GUEST_EXIT")["applied"].asText())
+        assertEquals("DIRTY", room301()["status"].asText())
+        assertTrue(room301().has("id"))
+
+        clock.set(kst("11:10")); assertEquals("START_CLEANING", door("STAFF_ENTER", "김하늘")["applied"].asText())
+        assertEquals("김하늘", room301()["assignee"].asText())
+
+        clock.set(kst("11:15")); assertTrue(door("STAFF_EXIT", "김하늘")["applied"].isNull)
+        assertEquals("CLEANING", room301()["status"].asText())
+
+        clock.set(kst("11:50")); assertEquals("FINISH_CLEANING", door("STAFF_EXIT", "김하늘")["applied"].asText())
+        assertEquals("READY", room301()["status"].asText())
+
+        val predicted = jdbc.queryForObject("select predicted_ready_at_checkout is not null from turnover where business_date = '2026-12-14'", Boolean::class.java)
+        assertTrue(predicted == true)
+    }
+
+    @Test
+    fun `담당 변경은 매니저만 하고, 이전·새 담당과 사유가 이력에 남는다`() {
+        val id = room301()["id"].asLong()
+        val staff = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString).map { it["name"].asText() }
+        val (a, b) = staff[0] to staff[1]
+        fun assign(who: String?, role: String, version: Long) = mvc.post("/api/turnovers/$id/assignee") {
+            header("X-Actor-Role", role); header("X-Actor", "%EC%A7%80%EC%A0%90%20%EB%A7%A4%EB%8B%88%EC%A0%80")
+            contentType = MediaType.APPLICATION_JSON
+            content = om.writeValueAsString(mapOf("assignee" to who, "reason" to "펜트하우스 지원", "expectedVersion" to version))
+        }
+
+        assign(a, "HOUSEKEEPER", 0).andExpect { status { isForbidden() } }
+        assign("없는사람", "MANAGER", room301()["version"].asLong()).andExpect { status { isBadRequest() } }
+        assign(a, "MANAGER", room301()["version"].asLong()).andExpect { status { isOk() } }
+        val stale = room301()["version"].asLong() - 1
+        assign(b, "MANAGER", stale).andExpect { status { isConflict() } }
+        assign(b, "MANAGER", room301()["version"].asLong()).andExpect { status { isOk() } }
+
+        clock.set(kst("11:05")); door("GUEST_EXIT")
+        val detail = om.readTree(mvc.get("/api/turnovers/$id") { header("X-Actor-Role", "MANAGER") }.andExpect { status { isOk() } }.andReturn().response.contentAsString)
+        val events = detail["events"].toList()
+        assertEquals(listOf("ASSIGN", "ASSIGN", "CHECK_OUT"), events.map { it["type"].asText() })
+        assertEquals("$a → $b (펜트하우스 지원)", events[1]["note"].asText())
+        assertEquals("지점 매니저", events[1]["actor"].asText())
+        assertEquals("MANUAL", events[1]["source"].asText())
+        assertEquals("DOORLOCK", events[2]["source"].asText())
+        assertEquals("홍*동", detail["outbound"]["guestName"].asText())
+
+        val daily = om.readTree(mvc.get("/api/properties/$gangnam/events?date=$day") { header("X-Actor-Role", "MANAGER") }.andReturn().response.contentAsString)
+        assertEquals("CHECK_OUT", daily[0]["type"].asText())
+        assertEquals("301", daily[0]["roomNumber"].asText())
+        mvc.get("/api/properties/$gangnam/events") { header("X-Actor-Role", "HOUSEKEEPER") }.andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun `역할마다 막히는 API 가 다르다`() {
+        mvc.get("/api/properties/$gangnam/board") { header("X-Actor-Role", "HOUSEKEEPER") }.andExpect { status { isForbidden() } }
+        mvc.get("/api/properties/$gangnam/board") { header("X-Actor-Role", "GUEST") }.andExpect { status { isForbidden() } }
+        mvc.get("/api/properties/$gangnam/board") { header("X-Actor-Role", "MANAGER") }.andExpect { status { isOk() } }
+        mvc.post("/api/doorlock/events") {
+            header("X-Actor-Role", "MANAGER")
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"roomId":1,"kind":"GUEST_EXIT"}"""
+        }.andExpect { status { isForbidden() } }
+    }
+
+    @Test
+    fun `이른 입실은 청소가 끝나는 시각 뒤로만 약속한다`() {
+        clock.set(kst("11:05")); door("GUEST_EXIT")
+        fun quote(time: String): JsonNode = om.readTree(
+            mvc.post("/api/guest/early-checkin/quote") {
+                header("X-Actor-Role", "GUEST")
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"reservationCode":"R-IN-301","time":"$time"}"""
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString,
+        )
+
+        val early = quote("11:30")
+        assertEquals("LATER", early["answer"].asText())
+        assertTrue(Instant.parse(early["offeredAt"].asText()) >= Instant.parse(early["predictedReadyAt"].asText()))
+        assertEquals("AVAILABLE", quote("13:00")["answer"].asText())
+        assertEquals(2, jdbc.queryForObject("select count(*) from early_checkin_inquiry", Int::class.java))
+    }
+}
