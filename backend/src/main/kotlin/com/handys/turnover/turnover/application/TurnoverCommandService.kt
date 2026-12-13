@@ -1,6 +1,7 @@
 package com.handys.turnover.turnover.application
 
 import com.handys.turnover.common.BadRequest
+import com.handys.turnover.common.DomainRuleViolation
 import com.handys.turnover.common.NotFound
 import com.handys.turnover.property.domain.HousekeeperRepository
 import com.handys.turnover.property.domain.PropertyRepository
@@ -43,16 +44,19 @@ class TurnoverCommandService(
         if (expectedVersion != null && expectedVersion != turnover.version) {
             throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
-        if (action == TurnoverAction.START_CLEANING &&
-            housekeeperRepository.findByPropertyIdAndActiveTrueOrderByName(turnover.propertyId).none { it.name == actor }
-        ) {
-            throw BadRequest("이 지점의 하우스키퍼만 청소를 시작할 수 있습니다: $actor")
+        val staff = housekeeperRepository.findByPropertyIdAndCodeAndActiveTrue(turnover.propertyId, actor.uppercase())
+        if (action == TurnoverAction.START_CLEANING && staff == null) {
+            throw BadRequest("이 지점 하우스키퍼의 사번이 아닙니다: $actor")
         }
         val now = clock.instant()
+        if (action == TurnoverAction.REOPEN && !turnover.canReopenAt(now)) {
+            throw DomainRuleViolation("완료 후 ${Turnover.REOPEN_WINDOW.toMinutes()}분이 지나 되돌릴 수 없습니다. 매니저에게 요청하세요")
+        }
         val deadline = if (action == TurnoverAction.FINISH_CLEANING) planning.planFor(turnover, now).risk.deadline else null
 
-        val result = turnover.apply(action, now, actor, deadline)
-        eventRepository.save(TurnoverEvent(turnover.id, TurnoverEventType.of(action), result.from, result.to, actor, now, source, note))
+        val result = turnover.apply(action, now, staff?.code, deadline)
+        val shownActor = staff?.name ?: actor
+        eventRepository.save(TurnoverEvent(turnover.id, TurnoverEventType.of(action), result.from, result.to, shownActor, now, source, note))
         turnoverRepository.saveAndFlush(turnover)
         val planned = planning.planFor(turnover, now)
         if (action == TurnoverAction.CHECK_OUT) {
@@ -68,13 +72,15 @@ class TurnoverCommandService(
         if (expectedVersion != null && expectedVersion != turnover.version) {
             throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
-        if (next != null && housekeeperRepository.findByPropertyIdAndActiveTrueOrderByName(turnover.propertyId).none { it.name == next }) {
-            throw BadRequest("이 지점 하우스키퍼가 아닙니다: $next")
+        val nextStaff = next?.let {
+            housekeeperRepository.findByPropertyIdAndCodeAndActiveTrue(turnover.propertyId, it)
+                ?: throw BadRequest("이 지점 하우스키퍼의 사번이 아닙니다: $it")
         }
         val prev = turnover.assign(next)
         if (prev == next) return planning.planFor(turnover, clock.instant()).toView()
         val now = clock.instant()
-        val change = "${prev ?: "미지정"} → ${next ?: "미지정"}" + (reason?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
+        val prevName = prev?.let { code -> housekeeperRepository.findByCode(code)?.name ?: code }
+        val change = "${prevName ?: "미지정"} → ${nextStaff?.name ?: "미지정"}" + (reason?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
         eventRepository.save(
             TurnoverEvent(turnover.id, TurnoverEventType.ASSIGN, turnover.status, turnover.status, actor, now, EventSource.MANUAL, change.take(200)),
         )

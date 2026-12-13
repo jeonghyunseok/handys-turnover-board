@@ -11,8 +11,8 @@ export async function GET(req: Request) {
   if (process.env.API_TOKEN) headers["x-api-token"] = process.env.API_TOKEN;
   try {
     const res = await fetch(`${base}/api/properties/${propertyId}/housekeepers`, { headers, cache: "no-store" });
-    const list = res.ok ? ((await res.json()) as { name: string }[]) : [];
-    return NextResponse.json(list.map((h) => h.name));
+    const list = res.ok ? ((await res.json()) as { id: number; code: string; name: string }[]) : [];
+    return NextResponse.json(list.map((h) => ({ id: h.id, code: h.code, name: h.name })));
   } catch {
     return NextResponse.json([]);
   }

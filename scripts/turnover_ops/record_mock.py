@@ -35,7 +35,7 @@ def record(api: TurnoverApi) -> dict:
             keep(f"{base}/events?date={day.isoformat()}")
             turnover_ids.update(t["id"] for t in board["turnovers"])
         for person in staff:
-            keep(f"{base}/housekeepers/{quote(person['name'])}/tasks", role="HOUSEKEEPER", actor=person["name"])
+            keep(f"{base}/housekeepers/{quote(person['code'])}/tasks", role="HOUSEKEEPER", actor=person["code"])
     for turnover_id in sorted(turnover_ids):
         keep(f"/api/turnovers/{turnover_id}")
     return snapshot

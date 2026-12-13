@@ -34,8 +34,8 @@ class Turnover(
     var status: TurnoverStatus = TurnoverStatus.WAITING_CHECKOUT
         protected set
 
-    @Column
-    var assignee: String? = null
+    @Column(name = "assignee_code", length = 20)
+    var assigneeCode: String? = null
         protected set
 
     @Column(name = "checked_out_at")
@@ -60,7 +60,7 @@ class Turnover(
     @Version
     var version: Long = 0
 
-    fun apply(action: TurnoverAction, at: Instant, actor: String, deadline: Instant? = null): TransitionResult {
+    fun apply(action: TurnoverAction, at: Instant, staffCode: String?, deadline: Instant? = null): TransitionResult {
         if (!action.canApplyTo(status)) {
             throw DomainRuleViolation(
                 "'${status.label}' 상태에서는 '${action.label}'을(를) 할 수 없습니다. 가능한 작업: " +
@@ -72,7 +72,7 @@ class Turnover(
             TurnoverAction.CHECK_OUT -> checkedOutAt = at
             TurnoverAction.START_CLEANING -> {
                 cleaningStartedAt = at
-                assignee = actor
+                assigneeCode = staffCode ?: assigneeCode
             }
             TurnoverAction.FINISH_CLEANING -> {
                 readyAt = at
@@ -81,6 +81,7 @@ class Turnover(
             TurnoverAction.REOPEN -> {
                 readyAt = null
                 deadlineAtReady = null
+                assigneeCode = staffCode ?: assigneeCode
             }
         }
         status = action.to
@@ -90,9 +91,17 @@ class Turnover(
     fun assign(next: String?): String? {
         if (status == TurnoverStatus.READY) throw DomainRuleViolation("준비 완료 객실은 담당 변경 불가")
         if (status == TurnoverStatus.CLEANING && next == null) throw DomainRuleViolation("청소 중 객실은 담당 해제 불가")
-        val prev = assignee
-        assignee = next
+        val prev = assigneeCode
+        assigneeCode = next
         return prev
+    }
+
+    fun reopenUntil(): Instant? = readyAt?.takeIf { status == TurnoverStatus.READY }?.plus(REOPEN_WINDOW)
+
+    fun canReopenAt(now: Instant): Boolean = reopenUntil()?.let { !now.isAfter(it) } ?: false
+
+    companion object {
+        val REOPEN_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(20)
     }
 
     fun toRiskInput(roomType: RoomType, scheduledCheckoutAt: Instant, inboundCheckInAt: Instant?) =

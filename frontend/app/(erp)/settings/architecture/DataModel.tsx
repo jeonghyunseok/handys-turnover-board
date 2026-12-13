@@ -37,6 +37,7 @@ const TABLES: Table[] = [
     cols: [
       ["id", "bigint", "PK"],
       ["property_id", "bigint", "FK"],
+      ["code", "varchar", "UQ"],
       ["name", "varchar"],
     ],
   },
@@ -85,7 +86,7 @@ const TABLES: Table[] = [
       ["outbound_reservation_id", "bigint", "FK·UQ"],
       ["business_date", "date"],
       ["status", "varchar"],
-      ["assignee", "varchar"],
+      ["assignee_code", "varchar"],
       ["checked_out_at", "timestamptz"],
       ["cleaning_started_at", "timestamptz"],
       ["ready_at", "timestamptz"],

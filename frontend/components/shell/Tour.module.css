@@ -21,6 +21,9 @@
 }
 .card {
   position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
   width: min(340px, calc(100vw - 16px));
   padding: var(--space-5);
   border-radius: var(--radius-lg);
@@ -112,6 +115,29 @@
   border: 1px solid var(--color-ink);
   background: var(--color-ink);
   color: var(--color-bg);
+}
+.card[style] {
+  translate: none;
+}
+@media (max-width: 640px) {
+  .card,
+  .card[style] {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    translate: none;
+    width: 100%;
+    padding: var(--space-4) var(--space-4)
+      calc(var(--space-4) + env(safe-area-inset-bottom));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  .card p {
+    margin-bottom: var(--space-3);
+  }
+  .actions button {
+    flex: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .spot {

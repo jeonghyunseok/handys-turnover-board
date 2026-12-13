@@ -7,7 +7,7 @@ import { Select } from "@/components/ui/Select";
 import { JudgeTag, STATUS_TONE, Tag } from "@/components/ui/Tag";
 import { api, ApiError } from "@/lib/api";
 import { duration, hhmm, nextAction, reason } from "@/lib/format";
-import type { EventItem, TurnoverDetail } from "@/lib/types";
+import type { EventItem, Housekeeper, TurnoverDetail } from "@/lib/types";
 import styles from "./TurnoverDrawer.module.css";
 
 const NONE = "__none__";
@@ -18,7 +18,7 @@ interface Props {
   onClose: () => void;
 
   canAssign: boolean;
-  staff: string[];
+  staff: Housekeeper[];
   onChanged: () => void;
 }
 
@@ -123,6 +123,7 @@ export function TurnoverDrawer({ id, onClose, canAssign, staff, onChanged }: Pro
               <Section title="담당">
                 <p className={styles.assignee}>
                   <strong>{t.assignee ?? "미지정"}</strong>
+                  {t.assigneeCode && <span>사번 {t.assigneeCode}</span>}
                   {t.priority ? <span>작업 순번 {t.priority}번</span> : null}
                 </p>
                 {canAssign && t.status !== "READY" && <AssignForm key={`${t.id}-${t.version}`} detail={detail} staff={staff} onDone={changed} />}
@@ -168,17 +169,17 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function AssignForm({ detail, staff, onDone }: { detail: TurnoverDetail; staff: string[]; onDone: () => Promise<void> }) {
+function AssignForm({ detail, staff, onDone }: { detail: TurnoverDetail; staff: Housekeeper[]; onDone: () => Promise<void> }) {
   const t = detail.turnover;
-  const [who, setWho] = useState<string>(t.assignee ?? NONE);
+  const [who, setWho] = useState<string>(t.assigneeCode ?? NONE);
   const [why, setWhy] = useState<string>("타 객실 우선");
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const changedWho = who !== (t.assignee ?? NONE);
+  const changedWho = who !== (t.assigneeCode ?? NONE);
   const options = [
     ...(t.status === "CLEANING" ? [] : [{ value: NONE, label: "미지정" }]),
-    ...staff.map((n) => ({ value: n, label: n })),
+    ...staff.map((h) => ({ value: h.code, label: h.name, hint: h.code })),
   ];
 
   async function save() {
@@ -216,6 +217,7 @@ function AssignForm({ detail, staff, onDone }: { detail: TurnoverDetail; staff: 
 function ManualRecord({ detail, onDone }: { detail: TurnoverDetail; onDone: () => Promise<void> }) {
   const t = detail.turnover;
   const next = nextAction(t)!;
+  const locked = next.action === "REOPEN" && !t.reopenable;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState(next.action === "REOPEN" ? "완료 오기록" : "도어락 기록 누락");
@@ -249,8 +251,9 @@ function ManualRecord({ detail, onDone }: { detail: TurnoverDetail; onDone: () =
               <span>사유</span>
               <input className={styles.input} value={why} onChange={(e) => setWhy(e.target.value)} maxLength={100} />
             </label>
+            {locked && <p className={styles.note}>완료 후 20분이 지나 되돌릴 수 없습니다. 매니저에게 요청하세요.</p>}
             {msg && <p className={styles.error}>{msg}</p>}
-            <Button size="md" block busy={busy} onClick={save}>
+            <Button size="md" block busy={busy} disabled={locked} onClick={save}>
               {next.label}으로 기록
             </Button>
           </div>

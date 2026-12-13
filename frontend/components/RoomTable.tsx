@@ -51,8 +51,8 @@ const SORTERS: Record<
 
 function matchOwner(t: Turnover, owner: string) {
   if (owner === "ALL") return true;
-  if (owner === "NONE") return !t.assignee;
-  return t.assignee === owner;
+  if (owner === "NONE") return !t.assigneeCode;
+  return t.assigneeCode === owner;
 }
 
 export function RoomTable({
@@ -115,15 +115,16 @@ export function RoomTable({
       }),
     ),
   ];
-  const owners = [
-    ...new Set(
-      turnovers.map((t) => t.assignee).filter((a): a is string => !!a),
-    ),
-  ].sort();
+  const owners = new Map<string, string>();
+  for (const t of turnovers)
+    if (t.assigneeCode)
+      owners.set(t.assigneeCode, t.assignee ?? t.assigneeCode);
   const ownerOptions = [
     { value: "ALL", label: "전체" },
     { value: "NONE", label: "미배정" },
-    ...owners.map((o) => ({ value: o, label: o })),
+    ...[...owners]
+      .sort((a, b) => a[1].localeCompare(b[1], "ko"))
+      .map(([code, name]) => ({ value: code, label: name, hint: code })),
   ];
   const earlyCount = turnovers.filter((t) => t.earlyRequest).length;
   const earlyOptions = [

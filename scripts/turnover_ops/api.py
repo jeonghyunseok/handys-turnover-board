@@ -103,12 +103,12 @@ class TurnoverApi:
     def transition(self, turnover_id: int, action: str, actor: str) -> dict:
         return self._request("POST", f"/api/turnovers/{turnover_id}/transitions", {"action": action}, actor=actor)
 
-    def assign(self, turnover_id: int, name: str, manager: str = "지점 매니저") -> dict:
-        body = {"assignee": name, "reason": "아침 배정"}
+    def assign(self, turnover_id: int, code: str, manager: str = "지점 매니저") -> dict:
+        body = {"assigneeCode": code, "reason": "아침 배정"}
         return self._request("POST", f"/api/turnovers/{turnover_id}/assignee", body, actor=manager, role="MANAGER")
 
-    def door_event(self, room_id: int, kind: str, staff_name: str | None = None) -> dict:
-        return self._request("POST", "/api/doorlock/events", {"roomId": room_id, "kind": kind, "staffName": staff_name})
+    def door_event(self, room_id: int, kind: str, staff_code: str | None = None) -> dict:
+        return self._request("POST", "/api/doorlock/events", {"roomId": room_id, "kind": kind, "staffCode": staff_code})
 
     def arrivals(self, property_id: int, day: date) -> list[dict]:
         return self._request("GET", f"/api/demo/properties/{property_id}/arrivals?date={day.isoformat()}")

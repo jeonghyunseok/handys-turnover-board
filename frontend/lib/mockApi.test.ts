@@ -20,24 +20,31 @@ test("목업은 저장된 응답을 돌려주고 없는 날짜는 빈 현황을 
 
 test("목업 배정과 상태 변경은 현황, 작업 목록, 변경 기록에 함께 반영된다", () => {
   const server = new MockServer(snapshot());
+  server.handle(
+    "POST",
+    "/api/properties/1/housekeepers",
+    JSON.stringify({ name: "신규", code: "HK9001" }),
+  );
   const board = server.handle("GET", "/api/properties/1/board").body as Board;
   const dirty = board.turnovers.find((t) => t.status === "DIRTY")!;
   server.handle(
     "POST",
     `/api/turnovers/${dirty.id}/assignee`,
-    JSON.stringify({ assignee: "신규", reason: "테스트" }),
+    JSON.stringify({ assigneeCode: "HK9001", reason: "테스트" }),
   );
   const res = server.handle(
     "POST",
     `/api/turnovers/${dirty.id}/transitions`,
     JSON.stringify({ action: "START_CLEANING" }),
+    "HK9001",
   );
   assert.equal(res.status, 200);
   const after = server.handle("GET", "/api/properties/1/board").body as Board;
   const changed = after.turnovers.find((t) => t.id === dirty.id)!;
   assert.equal(changed.status, "CLEANING");
   assert.equal(changed.assignee, "신규");
-  assert.equal(tasksFor(after, "신규")[0]?.id, dirty.id);
+  assert.equal(changed.assigneeCode, "HK9001");
+  assert.equal(tasksFor(after, "HK9001")[0]?.id, dirty.id);
   const again = server.handle(
     "POST",
     `/api/turnovers/${dirty.id}/transitions`,
@@ -55,14 +62,53 @@ test("목업 하우스키퍼 등록은 중복을 막고, 배정이 남은 직원
   const path = "/api/properties/1/housekeepers";
   const added = server.handle("POST", path, JSON.stringify({ name: "한서윤" }))
     .body as Housekeeper;
+  assert.match(added.code, /^HK\d{4}$/);
+  const twin = server.handle("POST", path, JSON.stringify({ name: "한서윤" }));
+  assert.equal(twin.status, 200);
   assert.equal(
-    server.handle("POST", path, JSON.stringify({ name: "한서윤" })).status,
+    server.handle(
+      "POST",
+      path,
+      JSON.stringify({ name: "다른사람", code: added.code }),
+    ).status,
     409,
   );
   assert.equal(server.handle("DELETE", `${path}/${added.id}`).status, 200);
   const board = server.handle("GET", "/api/properties/1/board").body as Board;
   const busy = board.turnovers.find((t) => t.assignee && t.status !== "READY")!;
   const staff = server.handle("GET", path).body as Housekeeper[];
-  const person = staff.find((h) => h.name === busy.assignee)!;
+  const person = staff.find((h) => h.code === busy.assigneeCode)!;
   assert.equal(server.handle("DELETE", `${path}/${person.id}`).status, 409);
+});
+
+test("목업 되돌리기는 완료 후 정해진 시간 안에만 된다", () => {
+  const server = new MockServer(snapshot());
+  const board = server.handle("GET", "/api/properties/1/board").body as Board;
+  const cleaning = board.turnovers.find((t) => t.status === "CLEANING")!;
+  const done = server.handle(
+    "POST",
+    `/api/turnovers/${cleaning.id}/transitions`,
+    JSON.stringify({ action: "FINISH_CLEANING" }),
+  ).body as Board["turnovers"][number];
+  assert.equal(done.reopenable, true);
+  const old = board.turnovers.find(
+    (t) => t.status === "READY" && !t.reopenable,
+  );
+  if (old)
+    assert.equal(
+      server.handle(
+        "POST",
+        `/api/turnovers/${old.id}/transitions`,
+        JSON.stringify({ action: "REOPEN" }),
+      ).status,
+      409,
+    );
+  assert.equal(
+    server.handle(
+      "POST",
+      `/api/turnovers/${cleaning.id}/transitions`,
+      JSON.stringify({ action: "REOPEN" }),
+    ).status,
+    200,
+  );
 });

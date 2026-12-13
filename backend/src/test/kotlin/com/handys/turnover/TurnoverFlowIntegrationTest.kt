@@ -59,10 +59,13 @@ class TurnoverFlowIntegrationTest {
 
     private fun board(): JsonNode = mvc.get("/api/properties/$gangnam/board?date=$day").andExpect { status { isOk() } }.json()
 
+    private fun codeOf(name: String): String =
+        jdbc.queryForList("select code from housekeeper where name = ? order by id limit 1", String::class.java, name).firstOrNull() ?: name
+
     private fun transition(id: Long, action: String, actor: String = "김하늘"): MvcResult =
         mvc.post("/api/turnovers/$id/transitions") {
             contentType = MediaType.APPLICATION_JSON
-            header("X-Actor", java.net.URLEncoder.encode(actor, Charsets.UTF_8))
+            header("X-Actor", java.net.URLEncoder.encode(codeOf(actor), Charsets.UTF_8))
             content = om.writeValueAsString(mapOf("action" to action))
         }.andReturn()
 
@@ -176,9 +179,9 @@ class TurnoverFlowIntegrationTest {
         val started = ok(id, "START_CLEANING", actor = "김하늘")
         assertEquals("김하늘", started["assignee"].asText())
 
-        val others = mvc.get("/api/properties/$gangnam/housekeepers/이도윤/tasks?date=$day").json()
+        val others = mvc.get("/api/properties/$gangnam/housekeepers/${codeOf("이도윤")}/tasks?date=$day").json()
         assertTrue(others.none { it["id"].asLong() == id })
-        val mine = mvc.get("/api/properties/$gangnam/housekeepers/김하늘/tasks?date=$day").json()
+        val mine = mvc.get("/api/properties/$gangnam/housekeepers/${codeOf("김하늘")}/tasks?date=$day").json()
         assertEquals(id, mine[0]["id"].asLong(), "내가 청소 중인 방이 맨 위")
     }
 

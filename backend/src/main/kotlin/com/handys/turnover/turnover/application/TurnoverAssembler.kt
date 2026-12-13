@@ -1,6 +1,7 @@
 package com.handys.turnover.turnover.application
 
 import com.handys.turnover.common.NotFound
+import com.handys.turnover.property.domain.HousekeeperRepository
 import com.handys.turnover.property.domain.Room
 import com.handys.turnover.property.domain.RoomRepository
 import com.handys.turnover.reservation.domain.Reservation
@@ -27,13 +28,16 @@ data class TurnoverContext(
     val riskInput: RiskInput,
     val risk: RiskAssessment,
     val plan: PlanMeta = PlanMeta.NONE,
+    val assigneeName: String? = null,
+    val reopenable: Boolean = false,
 ) {
-    fun toView() = TurnoverView.of(turnover, room, outbound, inbound, risk, plan)
+    fun toView() = TurnoverView.of(turnover, room, outbound, inbound, risk, plan, assigneeName, reopenable)
 }
 
 @Component
 class TurnoverAssembler(
     private val roomRepository: RoomRepository,
+    private val housekeeperRepository: HousekeeperRepository,
     private val reservationRepository: ReservationRepository,
     private val riskCalculator: RiskCalculator,
 ) {
@@ -45,6 +49,7 @@ class TurnoverAssembler(
         if (turnovers.isEmpty()) return emptyList()
 
         val rooms = roomRepository.findByPropertyId(propertyId).associateBy { it.id }
+        val names = housekeeperRepository.findByPropertyId(propertyId).associate { it.code to it.name }
         val outbounds = reservationRepository.findAllById(turnovers.map { it.outboundReservationId }).associateBy { it.id }
 
         val earliestCheckout = outbounds.values.minOf { it.checkOutAt }
@@ -58,7 +63,7 @@ class TurnoverAssembler(
             val outbound = outbounds[t.outboundReservationId] ?: throw NotFound("예약 ${t.outboundReservationId} 없음")
             val inbound = findInbound(outbound, candidatesByRoom[t.roomId].orEmpty())
             val input = t.toRiskInput(room.roomType, outbound.checkOutAt, inbound?.checkInAt)
-            TurnoverContext(t, room, outbound, inbound, input, riskCalculator.assess(input, now))
+            TurnoverContext(t, room, outbound, inbound, input, riskCalculator.assess(input, now), assigneeName = t.assigneeCode?.let { names[it] ?: it }, reopenable = t.canReopenAt(now))
         }
     }
 

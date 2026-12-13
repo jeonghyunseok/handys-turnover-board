@@ -24,6 +24,7 @@ class GuestBehavior:
 @dataclass
 class Housekeeper:
     name: str
+    code: str = ""
     turnover_id: int | None = None
     finish_at: datetime | None = None
     room_id: int | None = None
@@ -91,11 +92,11 @@ class DaySimulation:
         self.end = self._at(end)
         self.verbose = verbose
         self.property = api.property_by_code(property_code)
-        names = [h["name"] for h in api.housekeepers(self.property["id"])]
-        self.staff = [Housekeeper(n) for n in names[: housekeepers or len(names)]]
+        people = api.housekeepers(self.property["id"])
+        self.staff = [Housekeeper(h["name"], h["code"]) for h in people[: housekeepers or len(people)]]
         self.log: list[str] = []
         self.mistakes = mistakes
-        self.reopens: list[tuple[datetime, str, int, str, str]] = []
+        self.reopens: list[tuple[datetime, str, int, Housekeeper, str]] = []
         self.assign = assign
 
     def _at(self, hhmm: str) -> datetime:
@@ -157,7 +158,7 @@ class DaySimulation:
         first = todo[: len(self.staff) * MORNING_ROOMS_PER_PERSON]
         for i, t in enumerate(first):
             hk = self.staff[i % len(self.staff)]
-            self.api.assign(t["id"], hk.name)
+            self.api.assign(t["id"], hk.code)
         self._say(
             now,
             f"아침 배정: {len(first)}실을 {len(self.staff)}명에게 작업 순번대로 나눔, "
@@ -195,22 +196,22 @@ class DaySimulation:
     def _finish_cleaning(self, now: datetime) -> None:
         for hk in self.staff:
             if hk.supply_at and now >= hk.supply_at and hk.room_id is not None:
-                out = self.api.door_event(hk.room_id, "STAFF_EXIT", hk.name)
-                self.api.door_event(hk.room_id, "STAFF_ENTER", hk.name)
+                out = self.api.door_event(hk.room_id, "STAFF_EXIT", hk.code)
+                self.api.door_event(hk.room_id, "STAFF_ENTER", hk.code)
                 self._say(now, f"{hk.name}: 비품 가지러 잠깐 나감 → {out.get('ignored') or out.get('applied')}")
                 hk.supply_at = None
             if hk.turnover_id is not None and hk.finish_at and now >= hk.finish_at:
-                self.api.door_event(hk.room_id, "STAFF_EXIT", hk.name)
+                self.api.door_event(hk.room_id, "STAFF_EXIT", hk.code)
                 if self.mistakes and behavior_for(hk.room_number, self.day, self.seed, mistakes=True).reopen:
-                    self.reopens.append((now + self.step, "STAFF_ENTER", hk.room_id, hk.name, hk.room_number))
-                    self.reopens.append((now + self.step * 2, "STAFF_EXIT", hk.room_id, hk.name, hk.room_number))
+                    self.reopens.append((now + self.step, "STAFF_ENTER", hk.room_id, hk, hk.room_number))
+                    self.reopens.append((now + self.step * 2, "STAFF_EXIT", hk.room_id, hk, hk.room_number))
                     hk.busy_until = now + self.step * 2
                 hk.turnover_id = hk.finish_at = hk.room_id = None
         for item in [r for r in self.reopens if now >= r[0]]:
-            _, kind, room_id, name, number = item
-            out = self.api.door_event(room_id, kind, name)
+            _, kind, room_id, person, number = item
+            out = self.api.door_event(room_id, kind, person.code)
             what = "완료 후 다시 들어감" if kind == "STAFF_ENTER" else "다시 나옴"
-            self._say(now, f"{name}: {number} {what} → {out.get('applied') or out.get('ignored')}")
+            self._say(now, f"{person.name}: {number} {what} → {out.get('applied') or out.get('ignored')}")
             self.reopens.remove(item)
 
     def _start_cleaning(self, now: datetime) -> None:
@@ -239,16 +240,16 @@ class DaySimulation:
             own = [
                 t
                 for t in candidates
-                if t["id"] not in taken and (not self.assign or t.get("assignee") in (hk.name, None))
+                if t["id"] not in taken and (not self.assign or t.get("assigneeCode") in (hk.code, None))
             ]
-            own.sort(key=lambda t: t.get("assignee") != hk.name)
+            own.sort(key=lambda t: t.get("assigneeCode") != hk.code)
             if own:
                 taken.add(own[0]["id"])
                 pairs.append((hk, own[0]))
         for hk, t in pairs:
             minutes = round(STANDARD_CLEAN_MINUTES[t["room"]["type"]] * self._behavior(t).clean_factor)
             try:
-                out = self.api.door_event(t["room"]["id"], "STAFF_ENTER", hk.name)
+                out = self.api.door_event(t["room"]["id"], "STAFF_ENTER", hk.code)
                 if out.get("ignored"):
                     self._say(now, f"{hk.name}: {t['room']['number']} 입실 → {out['ignored']}")
                     continue

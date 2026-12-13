@@ -1,6 +1,9 @@
-export type RiskLevel = "BREACHED" | "CRITICAL" | "AT_RISK" | "ON_TRACK" | "NO_DEADLINE" | "READY";
-export type TurnoverStatus = "WAITING_CHECKOUT" | "DIRTY" | "CLEANING" | "READY";
-export type TurnoverAction = "CHECK_OUT" | "START_CLEANING" | "FINISH_CLEANING" | "REOPEN";
+export type RiskLevel =
+  "BREACHED" | "CRITICAL" | "AT_RISK" | "ON_TRACK" | "NO_DEADLINE" | "READY";
+export type TurnoverStatus =
+  "WAITING_CHECKOUT" | "DIRTY" | "CLEANING" | "READY";
+export type TurnoverAction =
+  "CHECK_OUT" | "START_CLEANING" | "FINISH_CLEANING" | "REOPEN";
 
 export interface Property {
   id: number;
@@ -12,6 +15,7 @@ export interface Property {
 
 export interface Housekeeper {
   id: number;
+  code: string;
   name: string;
 }
 
@@ -29,17 +33,33 @@ export interface Risk {
 
 export interface Turnover {
   id: number;
-  room: { id: number; number: string; type: string; typeLabel: string; floor: number; cleanMinutes: number };
+  room: {
+    id: number;
+    number: string;
+    type: string;
+    typeLabel: string;
+    floor: number;
+    cleanMinutes: number;
+  };
   status: TurnoverStatus;
   statusLabel: string;
   assignee: string | null;
+  assigneeCode: string | null;
 
   checkOutAt: string;
   nextCheckInAt: string | null;
   risk: Risk;
   readyAt: string | null;
+  reopenUntil: string | null;
+  reopenable: boolean;
   cleaningStartedAt: string | null;
-  earlyRequest: { requestedAt: string; answer: string; answerLabel: string; offeredAt: string | null; handledBy: "BOT" | "STAFF" } | null;
+  earlyRequest: {
+    requestedAt: string;
+    answer: string;
+    answerLabel: string;
+    offeredAt: string | null;
+    handledBy: "BOT" | "STAFF";
+  } | null;
   availableActions: { action: TurnoverAction; label: string }[];
 
   priority: number | null;

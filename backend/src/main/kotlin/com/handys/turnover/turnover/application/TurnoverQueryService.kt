@@ -111,15 +111,15 @@ class TurnoverQueryService(
         )
     }
 
-    fun tasksFor(propertyId: Long, housekeeper: String, date: LocalDate?): List<TurnoverView> {
+    fun tasksFor(propertyId: Long, code: String, date: LocalDate?): List<TurnoverView> {
         val property = propertyRepository.findById(propertyId).orElseThrow { NotFound("지점 $propertyId 없음") }
         val now = clock.instant()
         val day = date ?: LocalDate.ofInstant(now, property.zoneId)
         return planning.planDay(propertyId, day, now).byPriority()
-            .filter { it.turnover.assignee == null || it.turnover.assignee == housekeeper }
+            .filter { it.turnover.assigneeCode == null || it.turnover.assigneeCode == code }
             .sortedBy {
                 when {
-                    it.turnover.assignee == housekeeper && it.risk.level != RiskLevel.READY -> 0
+                    it.turnover.assigneeCode == code && it.risk.level != RiskLevel.READY -> 0
                     it.risk.level == RiskLevel.READY -> 2
                     else -> 1
                 }

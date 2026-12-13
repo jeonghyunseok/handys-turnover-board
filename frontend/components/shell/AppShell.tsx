@@ -29,13 +29,14 @@ import {
   type Role,
   type Session,
 } from "@/lib/roles";
-import type { Board, Property } from "@/lib/types";
+import type { Board, Housekeeper, Property } from "@/lib/types";
 import styles from "./AppShell.module.css";
 
 interface Shell {
   role: Role;
 
   actor: string;
+  actorName: string;
   properties: Property[];
   propertyId: number | null;
 
@@ -92,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerId, setDrawerId] = useState<number | null>(null);
   const [touring, setTouring] = useState(false);
-  const [staffNames, setStaffNames] = useState<string[]>([]);
+  const [staff, setStaff] = useState<Housekeeper[]>([]);
   const [staffVersion, setStaffVersion] = useState(0);
   const { properties, propertyId, setPropertyId } = useProperty();
   const role = session.role;
@@ -111,9 +112,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!propertyId) return;
     api
-      .staffNames(propertyId)
-      .then(setStaffNames)
-      .catch(() => setStaffNames([]));
+      .staff(propertyId)
+      .then(setStaff)
+      .catch(() => setStaff([]));
   }, [propertyId, staffVersion]);
 
   const seesBoard = role === "ADMIN" || role === "MANAGER";
@@ -160,12 +161,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const users: SelectOption<UserKey>[] = [
     { value: "ADMIN", label: "본사 운영", group: "관리" },
     { value: "MANAGER", label: "지점 매니저", group: "관리" },
-    ...staffNames.map((n) => ({
-      value: `HOUSEKEEPER:${n}`,
-      label: n,
+    ...staff.map((h) => ({
+      value: `HOUSEKEEPER:${h.code}`,
+      label: h.name,
+      hint: h.code,
       group: "하우스키퍼",
     })),
   ];
+  const actorName =
+    role === "HOUSEKEEPER"
+      ? (staff.find((h) => h.code === session.actor)?.name ?? session.actor)
+      : session.actor;
 
   const menu = MENU.map((g) => ({
     ...g,
@@ -187,6 +193,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       value={{
         role,
         actor: session.actor,
+        actorName,
         properties,
         propertyId,
         date,
@@ -262,10 +269,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <SettingsMenu pathname={pathname} />
           </nav>
           <div className={styles.me}>
-            {session.actor !== roleLabel(role) && (
-              <span>{roleLabel(role)}</span>
-            )}
-            <strong>{session.actor}</strong>
+            {actorName !== roleLabel(role) && <span>{roleLabel(role)}</span>}
+            <strong>{actorName}</strong>
           </div>
         </aside>
         {navOpen && (
@@ -344,7 +349,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         id={drawerId}
         onClose={() => setDrawerId(null)}
         canAssign={seesBoard}
-        staff={staffNames}
+        staff={staff}
         onChanged={board.refresh}
       />
       <Tour open={touring} onClose={() => setTouring(false)} />

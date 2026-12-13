@@ -23,6 +23,7 @@ function turnover(over: Partial<Turnover> = {}, risk: Partial<Turnover["risk"]> 
     status: "DIRTY",
     statusLabel: "청소 대기",
     assignee: null,
+    assigneeCode: null,
     checkOutAt: "2026-12-14T02:00:00Z",
     nextCheckInAt: "2026-12-14T06:00:00Z",
     risk: {
@@ -35,6 +36,8 @@ function turnover(over: Partial<Turnover> = {}, risk: Partial<Turnover["risk"]> 
       ...risk,
     },
     readyAt: null,
+    reopenUntil: null,
+    reopenable: false,
     cleaningStartedAt: null,
     earlyRequest: null,
     availableActions: [{ action: "START_CLEANING", label: "청소 시작" }],

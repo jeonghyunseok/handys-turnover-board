@@ -28,6 +28,11 @@ function headers(actor?: string): HeadersInit {
   return h;
 }
 
+function cookieActor(): string | undefined {
+  const m = document.cookie.match(/(?:^|; )actor=([^;]+)/);
+  return m?.[1] ? decodeURIComponent(m[1]) : undefined;
+}
+
 let mockServer: Promise<MockServer> | null = null;
 
 function mock(): Promise<MockServer> {
@@ -48,6 +53,7 @@ async function request<T>(
       init?.method ?? "GET",
       path,
       typeof init?.body === "string" ? init.body : undefined,
+      cookieActor(),
     );
     const body = res.body as { detail?: string } | null;
     if (res.status >= 400)
@@ -83,9 +89,9 @@ export const api = {
     request<Housekeeper[]>(`/api/properties/${propertyId}/housekeepers`),
   board: (propertyId: number, date?: string) =>
     request<Board>(`/api/properties/${propertyId}/board${qs({ date })}`),
-  tasks: (propertyId: number, name: string, date?: string) =>
+  tasks: (propertyId: number, code: string, date?: string) =>
     request<Turnover[]>(
-      `/api/properties/${propertyId}/housekeepers/${encodeURIComponent(name)}/tasks${qs({ date })}`,
+      `/api/properties/${propertyId}/housekeepers/${encodeURIComponent(code)}/tasks${qs({ date })}`,
     ),
 
   transition: (
@@ -102,25 +108,25 @@ export const api = {
     request<TurnoverDetail>(`/api/turnovers/${turnoverId}`),
   assign: (
     turnoverId: number,
-    assignee: string | null,
+    assigneeCode: string | null,
     reason: string,
     expectedVersion: number,
   ) =>
     request<Turnover>(`/api/turnovers/${turnoverId}/assignee`, {
       method: "POST",
-      body: JSON.stringify({ assignee, reason, expectedVersion }),
+      body: JSON.stringify({ assigneeCode, reason, expectedVersion }),
     }),
-  registerHousekeeper: (propertyId: number, name: string) =>
+  registerHousekeeper: (propertyId: number, name: string, code?: string) =>
     request<Housekeeper>(`/api/properties/${propertyId}/housekeepers`, {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, code: code || undefined }),
     }),
   removeHousekeeper: (propertyId: number, id: number) =>
     request<null>(`/api/properties/${propertyId}/housekeepers/${id}`, {
       method: "DELETE",
     }),
-  staffNames: async (propertyId: number): Promise<string[]> => {
-    if (MOCK) return (await api.housekeepers(propertyId)).map((h) => h.name);
+  staff: async (propertyId: number): Promise<Housekeeper[]> => {
+    if (MOCK) return api.housekeepers(propertyId);
     const res = await fetch(`/demo-users?propertyId=${propertyId}`);
     return res.json();
   },

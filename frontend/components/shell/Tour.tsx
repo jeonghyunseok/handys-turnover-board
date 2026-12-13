@@ -40,7 +40,7 @@ const STEPS: TourStep[] = [
     href: "/housekeeper",
     target: "tasks",
     title: "청소 배정",
-    text: "하우스키퍼별로 오늘 치울 방이 순서대로 보입니다. 미배정 객실은 여기서 바로 담당을 정합니다. 하우스키퍼는 입력하지 않고, 직원 코드로 문을 열고 나오면 청소 시작과 완료가 기록됩니다.",
+    text: "하우스키퍼별로 오늘 치울 방이 순서대로 보입니다. 미배정 객실은 여기서 바로 담당을 정합니다. 하우스키퍼는 입력하지 않고, 사번으로 문을 열고 나오면 청소 시작과 완료가 기록됩니다. 끝낸 방은 20분 안에 되돌릴 수 있습니다.",
   },
   {
     href: "/history",
@@ -57,6 +57,9 @@ const STEPS: TourStep[] = [
 ];
 
 type Rect = { top: number; left: number; width: number; height: number };
+
+const SHEET_QUERY = "(max-width: 640px)";
+const isSheet = () => window.matchMedia(SHEET_QUERY).matches;
 
 export function Tour({
   open,
@@ -86,8 +89,9 @@ export function Tour({
     if (!el) return false;
     const r = el.getBoundingClientRect();
     const pad = 8;
+    const sheet = isSheet() ? (card.current?.offsetHeight ?? 0) : 0;
     const top = Math.max(r.top - pad, 8);
-    const bottom = Math.min(r.bottom + pad, window.innerHeight - 8);
+    const bottom = Math.min(r.bottom + pad, window.innerHeight - sheet - 8);
     setRect({
       top,
       left: r.left - pad,
@@ -114,7 +118,9 @@ export function Tour({
         if (!el) return;
         el.scrollIntoView({
           block:
-            el.offsetHeight > window.innerHeight * 0.6 ? "start" : "center",
+            isSheet() || el.offsetHeight > window.innerHeight * 0.6
+              ? "start"
+              : "center",
           behavior: "smooth",
         });
         window.setTimeout(measure, 350);
@@ -143,7 +149,9 @@ export function Tour({
   }, [open, measure, onClose]);
 
   useLayoutEffect(() => {
-    if (!rect || !card.current) return setCardPos(null);
+    if (!card.current) return;
+    if (isSheet()) return setCardPos(null);
+    if (!rect) return setCardPos(null);
     const w = card.current.offsetWidth;
     const h = card.current.offsetHeight;
     const below = rect.top + rect.height + 12;
@@ -174,7 +182,7 @@ export function Tour({
       <div
         ref={card}
         className={styles.card}
-        style={cardPos ?? { visibility: "hidden" }}
+        style={cardPos ?? undefined}
         key={index}
       >
         <div className={styles.cardHead}>

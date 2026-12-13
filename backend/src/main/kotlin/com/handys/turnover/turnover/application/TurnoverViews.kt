@@ -52,10 +52,13 @@ data class TurnoverView(
     val status: String,
     val statusLabel: String,
     val assignee: String?,
+    val assigneeCode: String?,
     val checkOutAt: Instant,
     val nextCheckInAt: Instant?,
     val risk: RiskView,
     val readyAt: Instant?,
+    val reopenUntil: Instant?,
+    val reopenable: Boolean,
     val cleaningStartedAt: Instant?,
     val availableActions: List<ActionView>,
 
@@ -68,16 +71,19 @@ data class TurnoverView(
     val earlyRequest: EarlyRequestView? = null,
 ) {
     companion object {
-        fun of(t: Turnover, room: Room, outbound: Reservation, inbound: Reservation?, risk: RiskAssessment, plan: PlanMeta) = TurnoverView(
+        fun of(t: Turnover, room: Room, outbound: Reservation, inbound: Reservation?, risk: RiskAssessment, plan: PlanMeta, assigneeName: String?, reopenable: Boolean) = TurnoverView(
             id = t.id,
             room = RoomView.of(room),
             status = t.status.name,
             statusLabel = t.status.label,
-            assignee = t.assignee,
+            assignee = assigneeName,
+            assigneeCode = t.assigneeCode,
             checkOutAt = t.checkedOutAt ?: outbound.checkOutAt,
             nextCheckInAt = inbound?.checkInAt,
             risk = RiskView.of(risk),
             readyAt = t.readyAt,
+            reopenUntil = t.reopenUntil(),
+            reopenable = reopenable,
             cleaningStartedAt = t.cleaningStartedAt,
             availableActions = TurnoverAction.availableFor(t.status).map { ActionView(it.name, it.label) },
             priority = plan.priority,

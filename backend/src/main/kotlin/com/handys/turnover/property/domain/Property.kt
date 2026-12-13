@@ -47,8 +47,10 @@ class Room(
 class Housekeeper(
     @Column(name = "property_id", nullable = false)
     val propertyId: Long,
+    @Column(nullable = false, unique = true, length = 20)
+    val code: String,
     @Column(nullable = false)
-    val name: String,
+    var name: String,
     @Column(nullable = false)
     var active: Boolean = true,
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -66,5 +68,8 @@ interface RoomRepository : JpaRepository<Room, Long> {
 
 interface HousekeeperRepository : JpaRepository<Housekeeper, Long> {
     fun findByPropertyIdAndActiveTrueOrderByName(propertyId: Long): List<Housekeeper>
-    fun findByPropertyIdAndName(propertyId: Long, name: String): Housekeeper?
+    fun findByPropertyId(propertyId: Long): List<Housekeeper>
+    fun findByCode(code: String): Housekeeper?
+    fun findByPropertyIdAndCodeAndActiveTrue(propertyId: Long, code: String): Housekeeper?
+    fun findTopByCodeStartingWithOrderByCodeDesc(prefix: String): Housekeeper?
 }

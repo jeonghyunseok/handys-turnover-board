@@ -43,7 +43,7 @@ data class DoorEvent(
     @field:NotNull val roomId: Long?,
     @field:NotNull val kind: DoorEventKind?,
 
-    @field:Size(max = 50) val staffName: String? = null,
+    @field:Size(max = 20) val staffCode: String? = null,
 )
 
 data class DoorEventResult(val applied: String?, val ignored: String?)
@@ -69,12 +69,12 @@ class DoorLockService(
         val t = reopenable.maxByOrNull { it.readyAt!! }?.takeIf { e.kind == DoorEventKind.STAFF_ENTER }
             ?: roomTurnovers.filter { it.status != TurnoverStatus.READY }.minByOrNull { it.businessDate }
             ?: return DoorEventResult(null, "진행 중 객실 준비 없음")
-        val staff = e.staffName?.trim().orEmpty()
+        val staff = e.staffCode?.trim()?.uppercase().orEmpty()
 
         val action = when (e.kind!!) {
             DoorEventKind.GUEST_EXIT -> TurnoverAction.CHECK_OUT.takeIf { t.status == TurnoverStatus.WAITING_CHECKOUT }
             DoorEventKind.STAFF_ENTER -> {
-                if (housekeepers.findByPropertyIdAndActiveTrueOrderByName(t.propertyId).none { it.name == staff }) {
+                if (housekeepers.findByPropertyIdAndCodeAndActiveTrue(t.propertyId, staff) == null) {
                     return alert(t, staff, now, "미등록 직원 코드 입실")
                 }
                 when (t.status) {
@@ -93,9 +93,10 @@ class DoorLockService(
                 if (t.status != TurnoverStatus.CLEANING) {
                     null
                 } else {
-                    val starter = events.findByTurnoverIdOrderByOccurredAtAscIdAsc(t.id)
-                        .lastOrNull { it.action == TurnoverEventType.START_CLEANING || it.action == TurnoverEventType.REOPEN }?.actor
-                    if (starter != null && staff.isNotBlank() && starter != staff) return alert(t, staff, now, "청소자(${starter}) 아닌 직원 퇴실, 완료 제외")
+                    val starter = t.assigneeCode
+                    if (starter != null && staff.isNotBlank() && starter != staff) {
+                        return alert(t, staff, now, "청소자(${nameOf(starter)}) 아닌 직원 퇴실, 완료 제외")
+                    }
                     val worked = Duration.between(t.cleaningStartedAt, now).toMinutes()
                     val needed = room.roomType.defaultCleanMinutes / 2
                     if (worked < needed) return DoorEventResult(null, "체류 ${worked}분, 기준 ${needed}분 미달로 완료 제외")
@@ -105,18 +106,21 @@ class DoorLockService(
         } ?: return DoorEventResult(null, "현재 상태(${t.status.label}) 변경 없음")
 
         val actor = if (e.kind == DoorEventKind.GUEST_EXIT) "도어락" else staff.ifBlank { "도어락" }
-        val note = t.assignee?.takeIf { action == TurnoverAction.START_CLEANING && it != staff }?.let { "배정 외 입실 (배정: $it)" }
+        val note = t.assigneeCode?.takeIf { action == TurnoverAction.START_CLEANING && it != staff }?.let { "배정 외 입실 (배정: ${nameOf(it)})" }
         commands.transition(t.id, action, actor, null, EventSource.DOORLOCK, note)
         return DoorEventResult(action.name, null)
     }
 
+    private fun nameOf(code: String): String = housekeepers.findByCode(code)?.name ?: code
+
     private fun alert(t: Turnover, staff: String, now: java.time.Instant, note: String): DoorEventResult {
-        events.save(TurnoverEvent(t.id, TurnoverEventType.DOOR_ALERT, t.status, t.status, staff.ifBlank { "도어락" }, now, EventSource.DOORLOCK, note))
+        val shown = housekeepers.findByCode(staff)?.name ?: staff.ifBlank { "도어락" }
+        events.save(TurnoverEvent(t.id, TurnoverEventType.DOOR_ALERT, t.status, t.status, shown, now, EventSource.DOORLOCK, note))
         return DoorEventResult(null, note)
     }
 
     companion object {
-        val REOPEN_WINDOW: Duration = Duration.ofMinutes(20)
+        val REOPEN_WINDOW: Duration = Turnover.REOPEN_WINDOW
         val IMPLIED_CHECKOUT_GRACE: Duration = Duration.ofMinutes(30)
         private val HHMM = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Asia/Seoul"))
     }

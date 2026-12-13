@@ -21,8 +21,8 @@
 | 사용자 | 화면 / 연동 | 하는 일 |
 |---|---|---|
 | 지점 매니저 | 객실 준비 현황 | 늦을 방과 이유를 미리 보고 순서나 담당을 바꾼다 |
-| 지점 매니저 | 청소 배정 | 하우스키퍼별 배정 목록, 미배정 객실 바로 배정, 하우스키퍼 등록과 제외 |
-| 하우스키퍼 | 청소 배정(내 목록) | 다음 방과 마감을 본다. 상태는 도어락 출입으로 자동 기록된다 |
+| 지점 매니저 | 청소 배정 | 하우스키퍼별 배정 목록, 미배정 객실 바로 배정, 하우스키퍼 등록(사번)과 제외 |
+| 하우스키퍼 | 청소 배정(내 목록) | 다음 방과 마감을 본다. 상태는 사번으로 도어락을 열고 나오면 자동 기록되고, 끝낸 방은 20분 안에 되돌릴 수 있다 |
 | 메신저 봇 | 이른 입실 API | "1시에 들어가도 되나요?"에 같은 예측으로 답한다 |
 | PMS, 도어락 | 예약 적재, 출입 이벤트 | 예측의 입력 |
 
@@ -105,8 +105,8 @@ cd scripts && TURNOVER_API_TOKEN=$(docker compose exec -T backend cat /run/secre
 
 | 영역 | 명령 |
 |---|---|
-| 백엔드 (59) | `cd backend && ./gradlew test` (PostgreSQL `turnover_test` 필요) |
-| 프런트 (14) | `cd frontend && npm ci && npm run lint && npm test` |
+| 백엔드 (60) | `cd backend && ./gradlew test` (PostgreSQL `turnover_test` 필요) |
+| 프런트 (15) | `cd frontend && npm ci && npm run lint && npm test` |
 | Python (13) | `cd scripts && python3 -m pytest -q` |
 
 GitHub Actions 가 push 마다 세 영역을 모두 돌린다.

@@ -40,15 +40,17 @@ export function availableActions(status: TurnoverStatus) {
     .map((action) => ({ action, label: ACTIONS[action].label }));
 }
 
-export function tasksFor(board: Board, name: string): Turnover[] {
+const REOPEN_MINUTES = 20;
+
+export function tasksFor(board: Board, code: string): Turnover[] {
   const bucket = (t: Turnover) =>
-    t.assignee === name && t.risk.level !== "READY"
+    t.assigneeCode === code && t.risk.level !== "READY"
       ? 0
       : t.risk.level === "READY"
         ? 2
         : 1;
   return board.turnovers
-    .filter((t) => t.assignee === null || t.assignee === name)
+    .filter((t) => t.assigneeCode === null || t.assigneeCode === code)
     .map((t, i) => ({ t, i }))
     .sort(
       (a, b) =>
@@ -89,7 +91,12 @@ export class MockServer {
     this.data = data;
   }
 
-  handle(method: string, url: string, rawBody?: string): MockResponse {
+  handle(
+    method: string,
+    url: string,
+    rawBody?: string,
+    actor?: string,
+  ): MockResponse {
     const [path = "", query = ""] = url.split("?");
     const params = new URLSearchParams(query);
     const date = params.get("date");
@@ -99,15 +106,23 @@ export class MockServer {
 
     const transition = path.match(/^\/api\/turnovers\/(\d+)\/transitions$/);
     if (method === "POST" && transition)
-      return this.transition(Number(transition[1]), body.action);
+      return this.transition(Number(transition[1]), body.action, actor);
 
     const assign = path.match(/^\/api\/turnovers\/(\d+)\/assignee$/);
     if (method === "POST" && assign)
-      return this.assign(Number(assign[1]), body.assignee ?? null, body.reason);
+      return this.assign(
+        Number(assign[1]),
+        body.assigneeCode ?? null,
+        body.reason,
+      );
 
     const staff = path.match(/^\/api\/properties\/(\d+)\/housekeepers$/);
     if (method === "POST" && staff)
-      return this.register(Number(staff[1]), String(body.name ?? ""));
+      return this.register(
+        Number(staff[1]),
+        String(body.name ?? ""),
+        body.code ? String(body.code) : undefined,
+      );
 
     const remove = path.match(
       /^\/api\/properties\/(\d+)\/housekeepers\/(\d+)$/,
@@ -221,15 +236,41 @@ export class MockServer {
     if (detail) detail.events = [...detail.events, event];
   }
 
-  private transition(id: number, action: TurnoverAction): MockResponse {
+  private transition(
+    id: number,
+    action: TurnoverAction,
+    actor?: string,
+  ): MockResponse {
     const rule = ACTIONS[action];
     const current = this.find(id)[0];
     if (!rule || !current) return fail(404, "객실 준비 없음");
     if (current.status !== rule.from)
       return fail(409, `${current.statusLabel} 상태에서는 ${rule.label} 불가`);
+    if (action === "REOPEN" && !current.reopenable)
+      return fail(
+        409,
+        `완료 후 ${REOPEN_MINUTES}분이 지나 되돌릴 수 없습니다. 매니저에게 요청하세요`,
+      );
+    const board = this.boards().find((b) =>
+      b.turnovers.some((x) => x.id === id),
+    );
+    const staff = board
+      ? this.staff(board.propertyId).find((h) => h.code === actor)
+      : undefined;
+    if (action === "START_CLEANING" && !staff)
+      return fail(400, "이 지점 하우스키퍼의 사번이 아닙니다");
     const now = this.boards()[0]?.now ?? new Date().toISOString();
+    const until = new Date(
+      new Date(now).getTime() + REOPEN_MINUTES * 60_000,
+    ).toISOString();
+    const takesOver =
+      staff && (action === "START_CLEANING" || action === "REOPEN");
     const next = this.update(id, (t) => ({
       ...t,
+      assigneeCode: takesOver ? staff.code : t.assigneeCode,
+      assignee: takesOver ? staff.name : t.assignee,
+      reopenable: rule.to === "READY",
+      reopenUntil: rule.to === "READY" ? until : null,
       status: rule.to,
       statusLabel: STATUS_LABEL[rule.to],
       availableActions: availableActions(rule.to),
@@ -252,14 +293,23 @@ export class MockServer {
 
   private assign(
     id: number,
-    assignee: string | null,
+    code: string | null,
     reason?: string,
   ): MockResponse {
     const current = this.find(id)[0];
     if (!current) return fail(404, "객실 준비 없음");
+    const board = this.boards().find((b) =>
+      b.turnovers.some((x) => x.id === id),
+    );
+    const person = code
+      ? board && this.staff(board.propertyId).find((h) => h.code === code)
+      : null;
+    if (code && !person)
+      return fail(400, `이 지점 하우스키퍼의 사번이 아닙니다: ${code}`);
     const next = this.update(id, (t) => ({
       ...t,
-      assignee,
+      assigneeCode: person?.code ?? null,
+      assignee: person?.name ?? null,
       version: t.version + 1,
     }));
     if (next)
@@ -282,13 +332,39 @@ export class MockServer {
     );
   }
 
-  private register(propertyId: number, raw: string): MockResponse {
+  private allStaff(): Housekeeper[] {
+    return Object.keys(this.data)
+      .filter((k) => /\/housekeepers$/.test(k))
+      .flatMap((k) => this.data[k] as Housekeeper[]);
+  }
+
+  private nextCode(): string {
+    const used = new Set([
+      ...this.allStaff().map((h) => h.code),
+      ...this.retired,
+    ]);
+    let n = 1;
+    while (used.has(`HK${String(n).padStart(4, "0")}`)) n++;
+    return `HK${String(n).padStart(4, "0")}`;
+  }
+
+  private retired = new Set<string>();
+
+  private register(
+    propertyId: number,
+    raw: string,
+    rawCode?: string,
+  ): MockResponse {
     const name = raw.trim();
     if (!name || name.length > 20) return fail(400, "이름은 1~20자");
+    const code = rawCode?.trim().toUpperCase() || this.nextCode();
+    if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(code))
+      return fail(400, "사번은 영문 대문자, 숫자, - 로 2~20자");
+    this.retired.delete(code);
+    if (this.allStaff().some((h) => h.code === code))
+      return fail(409, `이미 등록된 사번: ${code}`);
     const list = this.staff(propertyId);
-    if (list.some((h) => h.name === name))
-      return fail(409, "이미 등록된 하우스키퍼");
-    const added = { id: this.nextStaffId++, name };
+    const added = { id: this.nextStaffId++, code, name };
     this.data[`/api/properties/${propertyId}/housekeepers`] = [
       ...list,
       added,
@@ -303,10 +379,11 @@ export class MockServer {
     const today = this.board(propertyId, null);
     const left =
       today?.turnovers.filter(
-        (t) => t.assignee === person.name && t.status !== "READY",
+        (t) => t.assigneeCode === person.code && t.status !== "READY",
       ).length ?? 0;
     if (left)
       return fail(409, `배정된 객실 ${left}실, 담당을 먼저 바꿔야 합니다`);
+    this.retired.add(person.code);
     this.data[`/api/properties/${propertyId}/housekeepers`] = list.filter(
       (h) => h.id !== id,
     );

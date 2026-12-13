@@ -67,7 +67,7 @@ class PropertyController(
     @Allow(Role.ADMIN, Role.MANAGER)
     @PostMapping("/{propertyId}/housekeepers")
     fun registerHousekeeper(@PathVariable propertyId: Long, @Valid @RequestBody req: HousekeeperRequest): HousekeeperView =
-        staff.register(propertyId, req.name.stripControlChars())
+        staff.register(propertyId, req.name.stripControlChars(), req.code)
 
     @Allow(Role.ADMIN, Role.MANAGER)
     @DeleteMapping("/{propertyId}/housekeepers/{id}")
@@ -81,12 +81,12 @@ class PropertyController(
     ): BoardView = queries.board(propertyId, date)
 
     @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER, Role.HOUSEKEEPER)
-    @GetMapping("/{propertyId}/housekeepers/{name}/tasks")
+    @GetMapping("/{propertyId}/housekeepers/{code}/tasks")
     fun tasks(
         @PathVariable propertyId: Long,
-        @PathVariable name: String,
+        @PathVariable code: String,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
-    ): List<TurnoverView> = queries.tasksFor(propertyId, name, date)
+    ): List<TurnoverView> = queries.tasksFor(propertyId, code.uppercase(), date)
 
     @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER)
     @GetMapping("/{propertyId}/events")
@@ -103,10 +103,13 @@ class PropertyController(
     ): Map<String, Any> = mapOf("date" to date, "checkouts" to commands.generate(propertyId, date))
 }
 
-data class HousekeeperRequest(@field:NotBlank @field:Size(max = 20) val name: String)
+data class HousekeeperRequest(
+    @field:NotBlank @field:Size(max = 20) val name: String,
+    @field:Size(max = 20) val code: String? = null,
+)
 
 data class AssignRequest(
-    @field:Size(max = 50) val assignee: String? = null,
+    @field:Size(max = 20) val assigneeCode: String? = null,
     @field:Size(max = 100) val reason: String? = null,
     val expectedVersion: Long? = null,
 )
@@ -134,7 +137,7 @@ class TurnoverController(
         @PathVariable id: Long,
         @Valid @RequestBody req: AssignRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
-    ): TurnoverView = commands.assign(id, req.assignee?.trim()?.ifBlank { null }, req.reason?.stripControlChars()?.trim(), decodeActor(actor), req.expectedVersion)
+    ): TurnoverView = commands.assign(id, req.assigneeCode?.trim()?.uppercase()?.ifBlank { null }, req.reason?.stripControlChars()?.trim(), decodeActor(actor), req.expectedVersion)
 
     @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER, Role.HOUSEKEEPER)
     @PostMapping("/{id}/transitions")

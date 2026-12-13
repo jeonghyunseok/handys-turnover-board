@@ -18,23 +18,40 @@ class HousekeeperCommandService(
     private val housekeepers: HousekeeperRepository,
     private val turnovers: TurnoverRepository,
 ) {
-    fun register(propertyId: Long, rawName: String): HousekeeperView {
+    fun register(propertyId: Long, rawName: String, rawCode: String?): HousekeeperView {
         if (!properties.existsById(propertyId)) throw NotFound("지점 $propertyId 없음")
         val name = rawName.trim()
         if (name.isEmpty() || name.length > 20) throw BadRequest("이름은 1~20자")
-        val existing = housekeepers.findByPropertyIdAndName(propertyId, name)
+        val code = rawCode?.trim()?.uppercase()?.ifBlank { null } ?: nextCode()
+        if (!CODE.matches(code)) throw BadRequest("사번은 영문 대문자, 숫자, - 로 2~20자")
+        val existing = housekeepers.findByCode(code)
         val saved = when {
-            existing == null -> housekeepers.save(Housekeeper(propertyId, name))
-            existing.active -> throw DomainRuleViolation("이미 등록된 하우스키퍼: $name")
-            else -> existing.also { it.active = true }
+            existing == null -> housekeepers.save(Housekeeper(propertyId, code, name))
+            existing.propertyId != propertyId -> throw DomainRuleViolation("다른 지점에서 쓰는 사번: $code")
+            existing.active -> throw DomainRuleViolation("이미 등록된 사번: $code (${existing.name})")
+            else -> existing.also {
+                it.active = true
+                it.name = name
+            }
         }
-        return HousekeeperView(saved.id, saved.name)
+        return HousekeeperView(saved.id, saved.code, saved.name)
+    }
+
+    private fun nextCode(): String {
+        val last = housekeepers.findTopByCodeStartingWithOrderByCodeDesc(AUTO_PREFIX)?.code
+        val n = last?.removePrefix(AUTO_PREFIX)?.toIntOrNull() ?: 0
+        return AUTO_PREFIX + (n + 1).toString().padStart(4, '0')
+    }
+
+    companion object {
+        private const val AUTO_PREFIX = "HK"
+        private val CODE = Regex("^[A-Z0-9][A-Z0-9-]{1,19}$")
     }
 
     fun deactivate(propertyId: Long, id: Long) {
         val h = housekeepers.findById(id).filter { it.propertyId == propertyId && it.active }
             .orElseThrow { NotFound("하우스키퍼 $id 없음") }
-        val open = turnovers.findByPropertyId(propertyId).count { it.assignee == h.name && it.status != TurnoverStatus.READY }
+        val open = turnovers.findByPropertyId(propertyId).count { it.assigneeCode == h.code && it.status != TurnoverStatus.READY }
         if (open > 0) throw DomainRuleViolation("배정된 객실 ${open}실, 담당을 먼저 바꿔야 합니다")
         h.active = false
     }

@@ -21,7 +21,7 @@ erDiagram
   turnover {
     date business_date "나가는 날 (지점 로컬)"
     string status "WAITING_CHECKOUT > DIRTY > CLEANING > READY"
-    string assignee "청소를 시작한 사람"
+    string assignee_code "담당 하우스키퍼 사번"
     timestamptz checked_out_at
     timestamptz cleaning_started_at
     timestamptz ready_at

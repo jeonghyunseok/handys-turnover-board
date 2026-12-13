@@ -43,7 +43,7 @@ class DoorLockAndAccessIntegrationTest {
     fun clean() {
         jdbc.execute("delete from early_checkin_inquiry; delete from turnover_event; delete from turnover; delete from reservation;")
         gangnam = properties.findByCode("GANGNAM")!!.id
-        jdbc.update("delete from housekeeper where name = '신규직원'")
+        jdbc.update("delete from housekeeper where name = '신규직원' or (name = '김하늘' and id <> (select min(id) from housekeeper where name = '김하늘'))")
         jdbc.update("update housekeeper set active = true")
         clock.set(kst("09:00"))
 
@@ -66,11 +66,14 @@ class DoorLockAndAccessIntegrationTest {
         mvc.get("/api/properties/$gangnam/board?date=$day").andExpect { status { isOk() } }.andReturn().response.contentAsString,
     )["turnovers"].first { it["room"]["number"].asText() == "301" }
 
+    private fun codeOf(name: String): String? =
+        jdbc.queryForList("select code from housekeeper where name = ? order by id limit 1", String::class.java, name).firstOrNull()
+
     private fun door(kind: String, staff: String? = null): JsonNode {
         val roomId = room301()["room"]["id"].asLong()
         val res = mvc.post("/api/doorlock/events") {
             contentType = MediaType.APPLICATION_JSON
-            content = om.writeValueAsString(mapOf("roomId" to roomId, "kind" to kind, "staffName" to staff))
+            content = om.writeValueAsString(mapOf("roomId" to roomId, "kind" to kind, "staffCode" to staff?.let { codeOf(it) ?: it }))
         }.andExpect { status { isOk() } }.andReturn().response.contentAsString
         return om.readTree(res)
     }
@@ -127,19 +130,27 @@ class DoorLockAndAccessIntegrationTest {
         assertTrue(room301()["readyAt"].isNull)
 
         clock.set(kst("12:00")); assertEquals("FINISH_CLEANING", door("STAFF_EXIT", "김하늘")["applied"].asText())
+        assertTrue(room301()["reopenable"].asBoolean())
         clock.set(kst("12:30")); assertTrue(door("STAFF_ENTER", "김하늘")["applied"].isNull)
         assertEquals("READY", room301()["status"].asText())
+        assertTrue(!room301()["reopenable"].asBoolean())
+        mvc.post("/api/turnovers/${room301()["id"].asLong()}/transitions") {
+            header("X-Actor-Role", "HOUSEKEEPER"); header("X-Actor", codeOf("김하늘")!!)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"action":"REOPEN","reason":"완료 오기록"}"""
+        }.andExpect { status { isConflict() } }
     }
 
     @Test
     fun `담당 변경은 매니저만 하고, 이전·새 담당과 사유가 이력에 남는다`() {
         val id = room301()["id"].asLong()
-        val staff = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString).map { it["name"].asText() }
-        val (a, b) = staff[0] to staff[1]
+        val staff = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString)
+        val (a, b) = staff[0]["name"].asText() to staff[1]["name"].asText()
+        val codes = mapOf(a to staff[0]["code"].asText(), b to staff[1]["code"].asText())
         fun assign(who: String?, role: String, version: Long) = mvc.post("/api/turnovers/$id/assignee") {
             header("X-Actor-Role", role); header("X-Actor", "%EC%A7%80%EC%A0%90%20%EB%A7%A4%EB%8B%88%EC%A0%80")
             contentType = MediaType.APPLICATION_JSON
-            content = om.writeValueAsString(mapOf("assignee" to who, "reason" to "펜트하우스 지원", "expectedVersion" to version))
+            content = om.writeValueAsString(mapOf("assigneeCode" to (codes[who] ?: who), "reason" to "펜트하우스 지원", "expectedVersion" to version))
         }
 
         assign(a, "HOUSEKEEPER", 0).andExpect { status { isForbidden() } }
@@ -200,7 +211,7 @@ class DoorLockAndAccessIntegrationTest {
         fun register(role: String) = mvc.post("/api/properties/$gangnam/housekeepers") {
             header("X-Actor-Role", role)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"name":"신규직원"}"""
+            content = """{"name":"신규직원","code":"hk9001"}"""
         }
         register("HOUSEKEEPER").andExpect { status { isForbidden() } }
         val id = om.readTree(register("MANAGER").andExpect { status { isOk() } }.andReturn().response.contentAsString)["id"].asLong()
@@ -216,6 +227,25 @@ class DoorLockAndAccessIntegrationTest {
             .andExpect { status { isOk() } }
         val names = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString).map { it["name"].asText() }
         assertTrue("신규직원" !in names)
+        assertEquals("HK9001", codeOf("신규직원"))
         clock.set(kst("12:00")); assertTrue(door("STAFF_ENTER", "신규직원")["ignored"].asText().contains("미등록"))
+    }
+
+    @Test
+    fun `사번이 사람을 구분한다 - 동명이인은 등록되고, 같은 사번은 막힌다`() {
+        fun register(body: String) = mvc.post("/api/properties/$gangnam/housekeepers") {
+            header("X-Actor-Role", "MANAGER")
+            contentType = MediaType.APPLICATION_JSON
+            content = body
+        }
+        val twin = om.readTree(register("""{"name":"김하늘"}""").andExpect { status { isOk() } }.andReturn().response.contentAsString)
+        assertTrue(twin["code"].asText().startsWith("HK"))
+        register("""{"name":"다른사람","code":"${twin["code"].asText()}"}""").andExpect { status { isConflict() } }
+        register("""{"name":"잘못된사번","code":"사번!"}""").andExpect { status { isBadRequest() } }
+
+        clock.set(kst("11:05")); door("GUEST_EXIT")
+        clock.set(kst("11:10")); door("STAFF_ENTER", twin["code"].asText())
+        assertEquals(twin["code"].asText(), room301()["assigneeCode"].asText())
+        assertEquals("김하늘", room301()["assignee"].asText())
     }
 }

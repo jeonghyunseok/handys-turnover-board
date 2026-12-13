@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 data class PropertyView(val id: Long, val code: String, val name: String, val timezone: String, val roomCount: Int)
-data class HousekeeperView(val id: Long, val name: String)
+data class HousekeeperView(val id: Long, val code: String, val name: String)
 
 @Service
 @Transactional(readOnly = true)
@@ -32,7 +32,7 @@ class PropertyQueryService(
 
     fun housekeepers(propertyId: Long): List<HousekeeperView> {
         ensureExists(propertyId)
-        return housekeepers.findByPropertyIdAndActiveTrueOrderByName(propertyId).map { HousekeeperView(it.id, it.name) }
+        return housekeepers.findByPropertyIdAndActiveTrueOrderByName(propertyId).map { HousekeeperView(it.id, it.code, it.name) }
     }
 
     private fun ensureExists(propertyId: Long) {
