@@ -31,7 +31,7 @@
 | DB | PostgreSQL 16 | 공고 스택. 낙관적 잠금(`version`) |
 | Frontend | Next.js 15 (App Router), React 19, CSS Modules | 공고 스택. 디자인 시스템은 [06](07-design-system.md) |
 | 자동화 | Python 3.11+ (표준 라이브러리만) | PMS 데이터 적재·시뮬레이션. 의존성 없이 어디서나 실행 |
-| 인프라 | Terraform, ECS Fargate, ALB, RDS, ECR / Vercel | 공고 스택. `terraform validate` 까지 검증, apply 는 하지 않음 |
+| 실행 | Docker Compose / GitHub Pages(목업) | 실제 서버 배포는 하지 않음 |
 
 ## 백엔드 패키지
 
@@ -86,25 +86,8 @@ com.handys.turnover
 브라우저는 "화면" 열의 API 만 호출할 수 있다 (BFF 허용 목록, `frontend/lib/proxyPolicy.ts`).
 행위자(`X-Actor`)는 인증 대신 헤더로 단순화했다.
 
-## 인프라 (`infra/terraform`)
+## 실행 환경
 
-```
-modules/
-  network       VPC, 2 AZ, 퍼블릭(ALB)/프라이빗(ECS·RDS) 서브넷, NAT 1개
-  ecr           이미지 저장소 (불변 태그, 스캔, 최근 20개 유지)
-  database      RDS PostgreSQL. 비밀번호는 RDS 가 Secrets Manager 에 생성·회전 (tfstate 에 안 남음)
-  ecs-service   Fargate 서비스 + ALB, 헬스체크 /actuator/health, 배포 실패 시 자동 롤백
-envs/prod       위 모듈 조합. 출력값 api_url → Vercel 의 API_BASE_URL
-```
+로컬은 Docker Compose 로 DB, 백엔드, 화면 서버, 시드를 함께 띄운다. 배포된 링크(GitHub Pages)는 서버 없이 목업 데이터로 응답한다. 실제 운영으로 옮길 때도 구조는 같다: `API_BASE_URL` 과 `API_TOKEN` 을 서버 환경변수로 둔다. `/api/*` 는 Next.js Route Handler(BFF)가 받아 **화면이 쓰는 API 만 허용 목록으로 통과**시키고, 서버에서 서비스 토큰을 붙여 백엔드로 넘긴다. 브라우저는 같은 출처로만 호출하므로 CORS 가 필요 없고, 백엔드 주소와 토큰이 번들에 노출되지 않는다. 보안 설계 전체는 [05. 보안 점검](06-security.md).
 
-| 트레이드오프 | 현재 | 운영 전환 시 |
-|---|---|---|
-| ECS 태스크 수 | 1개 (변수 검증). 주기 작업을 없애서 이제 여러 개도 안전하다 | 변수 검증을 풀고 오토스케일 |
-| NAT | 1개 (비용) | AZ 별 NAT |
-| RDS | Single-AZ, `db.t4g.micro` | `db_multi_az = true` |
-| 상태 파일 | 로컬 (`backend "s3"` 주석) | S3 + 잠금 |
-| HTTPS | `certificate_arn` 필수, 80→443 리다이렉트, WAF 연결 | — |
-
-프런트엔드는 Vercel: `API_BASE_URL` 과 `API_TOKEN` 을 서버 환경변수로 둔다. `/api/*` 는 Next.js Route Handler(BFF)가 받아 **화면이 쓰는 API 만 허용 목록으로 통과**시키고, 서버에서 서비스 토큰을 붙여 ALB 로 넘긴다. 브라우저는 같은 출처로만 호출하므로 CORS 가 필요 없고, 백엔드 주소와 토큰이 번들에 노출되지 않는다. 보안 설계 전체는 [05. 보안 점검](06-security.md).
-
-CI (`.github/workflows/ci.yml`): 백엔드 테스트(PostgreSQL 서비스 컨테이너) · 프런트 타입체크/테스트/빌드/audit · Python ruff/테스트 · `terraform fmt/validate` · gitleaks. 모든 Action 은 커밋 SHA 로 고정하고 워크플로 권한은 읽기 전용.
+CI (`.github/workflows/ci.yml`): 백엔드 테스트(PostgreSQL 서비스 컨테이너) · 프런트 타입체크/테스트/빌드/audit · Python ruff/테스트 · gitleaks. 모든 Action 은 커밋 SHA 로 고정하고 워크플로 권한은 읽기 전용.

@@ -8,9 +8,6 @@ frontend/out/
 **/.pytest_cache/
 scripts/.venv/
 scripts/out/
-**/.terraform/
-*.tfstate
-*.tfstate.*
 *.tfvars
 !*.tfvars.example
 .env

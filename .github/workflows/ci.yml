@@ -73,20 +73,6 @@ jobs:
       - run: ruff check .   # 보안(S)·버그(B)·단순화(SIM) 규칙 포함
       - run: python -m pytest -q
 
-  terraform:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: infra/terraform
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with: { persist-credentials: false }
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
-      - run: terraform fmt -check -recursive
-      - run: terraform -chdir=envs/prod init -backend=false
-      - run: terraform -chdir=envs/prod validate
-
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10

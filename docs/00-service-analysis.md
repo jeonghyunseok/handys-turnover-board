@@ -85,7 +85,6 @@
 | Automation | Python | 데이터 적재·배치·리포트 스크립트 |
 | Database | MySQL, PostgreSQL | 운영 DB (택1) |
 | Cloud | AWS, GCP, Vercel | FE=Vercel, BE=AWS ECS 구조 |
-| Infra | ECS, Terraform | IaC 골격 |
 
 ## 6. 운영 현실에서 추정되는 페인포인트 (가설)
 

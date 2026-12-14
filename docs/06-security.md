@@ -1,6 +1,6 @@
 # 06. 보안 점검
 
-> 작은 과제라도 **운영에 그대로 올라갔을 때 사고가 나지 않는가**를 기준으로 다섯 바퀴 점검했다.
+> 작은 과제라도 **운영에 그대로 올라갔을 때 사고가 나지 않는가**를 기준으로 네 바퀴 점검했다.
 > 각 바퀴는 "AI 가 생성한 코드가 기본값으로 놓치기 쉬운 것"을 찾는 데 집중했고,
 > 고친 항목마다 **어디서 막는지(코드)** 와 **막히는지 확인하는 방법(테스트·명령)** 을 함께 남겼다.
 
@@ -11,8 +11,7 @@
 | 1 | API 경계 | 인증 없음 → 서비스 토큰(상수 시간 비교) · DB 컬럼보다 긴 값이 500 → 400 · 오류에 내부 클래스명 노출 → errorId |
 | 2 | 데이터·출력 | CSV 수식 주입, 터미널 이스케이프, 마크다운 표 깨기, 행위자 헤더 줄바꿈으로 이력 위조 → 모두 중화 |
 | 3 | 프런트 | 브라우저가 모든 백엔드 API 를 호출 가능 → BFF 허용 목록 · 토큰은 서버에만 · CSP 등 보안 헤더 |
-| 4 | 인프라 | HTTP 평문 · 무제한 egress · 쓰기 가능한 루트 FS · DB 평문 연결 → HTTPS 강제, egress 443/5432, read-only FS, `rds.force_ssl` |
-| 5 | 공급망·CI | 태그로 고정된 Actions · CI 토큰 쓰기 권한 · 설치 스크립트 실행 · 취약 의존성 → SHA 고정, `contents: read`, `--ignore-scripts`, audit, gitleaks |
+| 4 | 공급망·CI | 태그로 고정된 Actions · CI 토큰 쓰기 권한 · 설치 스크립트 실행 · 취약 의존성 → SHA 고정, `contents: read`, `--ignore-scripts`, audit, gitleaks |
 
 ## 1바퀴 — API 경계
 
@@ -53,30 +52,14 @@
 | XSS 싱크 | — | `dangerouslySetInnerHTML`·`eval` 미사용, React 기본 이스케이프 | 코드 검색으로 확인 |
 | 외부 폰트 CDN 의존 | CDN 이 바뀌면 그대로 실행 | Pretendard 를 패키지로 받아 `next/font/local` 로 자체 호스팅 | — |
 
-## 4바퀴 — 인프라 (Terraform, apply 하지 않음)
-
-| 위협 | 놓치기 쉬운 이유 | 조치 (`infra/terraform/modules`) |
-|---|---|---|
-| HTTP 평문 | 인증서는 "나중에" | `certificate_arn` 필수, 80 은 항상 443 으로 301 |
-| 헤더 스머글링 | ALB 기본값 | `drop_invalid_header_fields = true`, 삭제 보호 |
-| 봇·대량 요청 | WAF 는 비용·설정 부담으로 생략 | WAFv2: AWS 공통 규칙 + KnownBadInputs + IP 당 요청 수 제한 |
-| 컨테이너 탈취 후 외부 통신 | 보안 그룹 egress 기본값이 전체 허용 | 태스크 egress 는 443 과 VPC 내부 5432 만 |
-| 컨테이너 안 파일 변조 | 기본은 쓰기 가능 | `readonlyRootFilesystem`, `/tmp` 만 별도 볼륨, Linux capability 전부 제거 |
-| DB 평문 연결·외부 노출 | 기본 파라미터 그룹은 SSL 선택 | `rds.force_ssl = 1`, JDBC `sslmode=require`, `publicly_accessible = false` |
-| 비밀번호가 tfstate 에 남음 | `random_password` 를 쓰면 state 에 평문 | RDS 관리형 비밀번호(Secrets Manager 자동 생성·회전), API 토큰 값은 CLI 로 넣고 Terraform 은 빈 시크릿만 생성 |
-| 침해 흔적 없음 | 로그는 비용이라 끔 | VPC Flow Logs (REJECT) |
-| 운영에 데모 설정 | — | 태스크 환경변수 `SECURITY_REQUIRED=true` → 1바퀴의 기동 거부 가드와 연결 |
-
-확인: `terraform fmt -check -recursive`, `terraform validate` (CI `terraform` 작업)
-
-## 5바퀴 — 공급망·CI
+## 4바퀴 — 공급망·CI
 
 | 위협 | 놓치기 쉬운 이유 | 조치 |
 |---|---|---|
 | Action 태그가 바뀌어 악성 코드 실행 | `@v4` 처럼 태그로 쓰는 게 관례 | 모든 Action 을 커밋 SHA 로 고정 (`.github/workflows/ci.yml`) |
 | CI 토큰으로 저장소 변조 | 워크플로 기본 권한이 넓음 | `permissions: contents: read`, `persist-credentials: false` |
 | npm 설치 스크립트 실행 | `npm ci` 가 postinstall 을 실행 | `npm ci --ignore-scripts` |
-| 취약 의존성 | 새로 생긴 취약점은 코드 변경 없이 생김 | `npm audit --omit=dev --audit-level=high` 를 CI 에서 실패 조건으로, Dependabot(gradle·npm·actions·docker·terraform) |
+| 취약 의존성 | 새로 생긴 취약점은 코드 변경 없이 생김 | `npm audit --omit=dev --audit-level=high` 를 CI 에서 실패 조건으로, Dependabot(gradle·npm·actions·docker) |
 | 이미 알려진 취약점 방치 | 하위 의존성이라 직접 버전을 안 봄 | Next.js 가 끌어오는 `postcss` 를 `overrides` 로 패치 버전 고정 → audit 0건 |
 | 비밀값 커밋 | `.env` 나 테스트 토큰이 섞임 | gitleaks 를 전체 이력에 대해 CI 에서 실행 (`.gitleaks.toml` 은 테스트용 값만 허용) |
 | Gradle wrapper 바꿔치기 | `gradle-wrapper.jar` 는 바이너리라 리뷰에서 안 보임 | `gradle/actions/wrapper-validation` |
@@ -113,7 +96,5 @@ SECURITY_REQUIRED=true ./gradlew bootRun
 |---|---|---|
 | 사용자 로그인 없음 (서비스 토큰 하나) | 과제 범위는 "준비 마감 계산"이고 인증은 회사 SSO 와 붙여야 의미가 있음 | 사내 SSO(OIDC) + 역할(매니저/하우스키퍼) 기반 권한 |
 | `X-Actor` 는 자기 신고 | 위 이유로 사용자 식별이 없음 | 로그인 세션의 사용자로 대체 |
-| `sslmode=require` (인증서 검증 안 함) | RDS CA 번들을 이미지에 넣는 작업이 필요 | `verify-full` + RDS CA 번들 |
 | CSP 에 `'unsafe-inline'` (script) | Next.js 인라인 부트스트랩 스크립트 | 미들웨어에서 nonce 발급 |
-| ECS 태스크 1개 | 위험 감시 스케줄러 중복 방지 | ShedLock 후 다중 태스크 |
-| 감사 로그 별도 저장소 없음 | 상태 변경 이력은 DB 에 남음 | CloudWatch/S3 로 불변 보관 |
+| 감사 로그 별도 저장소 없음 | 상태 변경 이력은 DB 에 남음 | 별도 저장소에 불변 보관 |

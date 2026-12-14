@@ -228,7 +228,7 @@ const STACK: [string, string][] = [
   ],
   [
     "실행과 배포",
-    "Docker Compose 한 줄로 전체 실행. AWS ECS Fargate + RDS 는 Terraform",
+    "Docker Compose 한 줄로 전체 실행. 배포된 링크는 목업 데이터로 응답",
   ],
   [
     "테스트",

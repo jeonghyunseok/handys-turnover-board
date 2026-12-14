@@ -98,7 +98,6 @@ cd scripts && TURNOVER_API_TOKEN=$(docker compose exec -T backend cat /run/secre
 | `backend/` | Kotlin 2.0, Spring Boot 3.4, JPA, Flyway, PostgreSQL 16 |
 | `frontend/` | Next.js 15, React 19, TypeScript strict, CSS Modules, 디자인 토큰 |
 | `scripts/` | Python 표준 라이브러리. PMS CSV 적재, 하루 재생 시뮬레이터, 목업 저장 |
-| `infra/terraform/` | AWS 배포안 (ECS Fargate, RDS, ALB, Secrets Manager) |
 | `docs/` | 문제 정의, 아키텍처, 지표, 데이터 설계, 보안, 디자인 시스템 |
 
 ## 테스트

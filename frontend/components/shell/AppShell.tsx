@@ -286,8 +286,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <p className={styles.mockNotice}>
               <strong>목업</strong>
               <span>
-                서버 응답을 저장해 재생합니다. 바꾼 내용은 새로고침하면
-                사라집니다.
+                배포된 링크는 서버 없이 목업 데이터로 응답하고, 로컬에서
+                도커로 띄우면 실제 백엔드와 DB가 응답합니다.
               </span>
               <a href={REPO_URL} target="_blank" rel="noreferrer">
                 코드와 실행 방법
