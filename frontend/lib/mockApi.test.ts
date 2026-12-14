@@ -23,7 +23,7 @@ test("목업 배정과 상태 변경은 현황, 작업 목록, 변경 기록에 
   server.handle(
     "POST",
     "/api/properties/1/housekeepers",
-    JSON.stringify({ name: "신규", code: "HK9001" }),
+    JSON.stringify({ name: "신규", code: "HK9001", phone: "01090009001" }),
   );
   const board = server.handle("GET", "/api/properties/1/board").body as Board;
   const dirty = board.turnovers.find((t) => t.status === "DIRTY")!;
@@ -60,16 +60,36 @@ test("목업 배정과 상태 변경은 현황, 작업 목록, 변경 기록에 
 test("목업 하우스키퍼 등록은 중복을 막고, 배정이 남은 직원은 제외할 수 없다", () => {
   const server = new MockServer(snapshot());
   const path = "/api/properties/1/housekeepers";
-  const added = server.handle("POST", path, JSON.stringify({ name: "한서윤" }))
-    .body as Housekeeper;
+  const added = server.handle(
+    "POST",
+    path,
+    JSON.stringify({ name: "한서윤", phone: "010-9000-0001" }),
+  ).body as Housekeeper;
   assert.match(added.code, /^HK\d{4}$/);
-  const twin = server.handle("POST", path, JSON.stringify({ name: "한서윤" }));
-  assert.equal(twin.status, 200);
+  const twin = server.handle(
+    "POST",
+    path,
+    JSON.stringify({ name: "한서윤", phone: "01090000002" }),
+  );
+  assert.equal(twin.status, 200, "같은 이름도 번호가 다르면 등록");
   assert.equal(
     server.handle(
       "POST",
       path,
-      JSON.stringify({ name: "다른사람", code: added.code }),
+      JSON.stringify({ name: "다른이름", phone: "01090000001" }),
+    ).status,
+    409,
+    "같은 번호는 한 사람만",
+  );
+  assert.equal(
+    server.handle("POST", path, JSON.stringify({ name: "홍길동1", phone: "01090000003" })).status,
+    400,
+  );
+  assert.equal(
+    server.handle(
+      "POST",
+      path,
+      JSON.stringify({ name: "다른사람", code: added.code, phone: "01090000004" }),
     ).status,
     409,
   );
@@ -152,4 +172,44 @@ test("목업 상태 직접 변경은 사유가 있어야 하고 변경 기록에
   assert.equal(events[0]?.type, "STATUS_CHANGE");
   assert.equal(events[0]?.note, "현장 확인");
   assert.equal(events[0]?.label, "입실 가능으로 변경");
+});
+
+test("목업 일괄 처리는 되는 방만 바꾸고 안 되는 방은 이유와 함께 돌려준다", () => {
+  const server = new MockServer(snapshot());
+  const board = server.handle("GET", "/api/properties/1/board").body as Board;
+  const open = board.turnovers.filter((t) => t.status !== "READY");
+  const ids = open.map((t) => t.id);
+  const missingReason = server.handle(
+    "POST",
+    "/api/turnovers/bulk/status",
+    JSON.stringify({ ids, status: "READY", reason: "" }),
+  );
+  assert.equal(missingReason.status, 400);
+  const res = server.handle(
+    "POST",
+    "/api/turnovers/bulk/status",
+    JSON.stringify({ ids, status: "READY", reason: "현장 확인" }),
+  ).body as { done: number[]; failed: unknown[] };
+  assert.equal(res.done.length + res.failed.length, ids.length);
+  const after = server.handle("GET", "/api/properties/1/board").body as Board;
+  for (const id of res.done)
+    assert.equal(after.turnovers.find((t) => t.id === id)?.status, "READY");
+
+  const mine = board.turnovers.find(
+    (t) => t.assigneeCode && t.status === "DIRTY",
+  );
+  const other = board.turnovers.find(
+    (t) => t.assigneeCode && mine && t.assigneeCode !== mine.assigneeCode,
+  );
+  if (mine && other) {
+    const fresh = new MockServer(snapshot());
+    const result = fresh.handle(
+      "POST",
+      "/api/turnovers/bulk/transitions",
+      JSON.stringify({ ids: [mine.id, other.id], action: "FINISH_CLEANING" }),
+      mine.assigneeCode!,
+    ).body as { done: number[]; failed: { id: number }[] };
+    assert.deepEqual(result.done, [mine.id]);
+    assert.equal(result.failed[0]?.id, other.id);
+  }
 });

@@ -28,6 +28,7 @@ def record(api: TurnoverApi) -> dict:
     for prop in properties:
         base = f"/api/properties/{prop['id']}"
         staff = keep(f"{base}/housekeepers")
+        keep(f"{base}/housekeepers/contacts")
         today = date.fromisoformat(keep(f"{base}/board")["date"])
         keep(f"{base}/events")
         for day in day_range(today):

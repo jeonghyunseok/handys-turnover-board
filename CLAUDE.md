@@ -13,7 +13,7 @@
 
 ## Design
 
-- Layout, tables, tags, stat cards: copy the Gada backoffice. Type weight and buttons: urbanstay.co.kr.
+- Layout: dark left menu, white top bar, gray-header tables, status tags, summary stat cards. Type weight and buttons: urbanstay.co.kr.
 - Colors: white/gray surfaces, #111 ink. Color only inside tags. No orange, no red text, no colored side edges, no gradients, no hover scale, no pulsing dots.
 - Every visual value comes from `frontend/styles/tokens.css`. New components go on `/settings/design`.
 - Motion only on change (reorder, status change, number change). Respect `prefers-reduced-motion`.

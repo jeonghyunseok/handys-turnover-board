@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.LocalDate
 
+data class RepeatResult(val assigned: Int, val skipped: Int)
+
 @Service
 class TurnoverCommandService(
     private val turnoverRepository: TurnoverRepository,
@@ -40,7 +42,7 @@ class TurnoverCommandService(
         source: EventSource = EventSource.MANUAL,
         note: String? = null,
     ): TurnoverView {
-        val turnover = turnoverRepository.findById(turnoverId).orElseThrow { NotFound("턴오버 $turnoverId 없음") }
+        val turnover = editable(turnoverId)
         if (expectedVersion != null && expectedVersion != turnover.version) {
             throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
@@ -75,7 +77,7 @@ class TurnoverCommandService(
         actor: String,
         expectedVersion: Long?,
     ): TurnoverView {
-        val turnover = turnoverRepository.findById(turnoverId).orElseThrow { NotFound("객실 준비 $turnoverId 없음") }
+        val turnover = editable(turnoverId)
         if (expectedVersion != null && expectedVersion != turnover.version) {
             throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
@@ -101,7 +103,7 @@ class TurnoverCommandService(
 
     @Transactional
     fun assign(turnoverId: Long, next: String?, reason: String?, actor: String, expectedVersion: Long?): TurnoverView {
-        val turnover = turnoverRepository.findById(turnoverId).orElseThrow { NotFound("객실 준비 $turnoverId 없음") }
+        val turnover = editable(turnoverId)
         if (expectedVersion != null && expectedVersion != turnover.version) {
             throw ObjectOptimisticLockingFailureException(Turnover::class.java, turnoverId)
         }
@@ -119,6 +121,29 @@ class TurnoverCommandService(
         )
         turnoverRepository.saveAndFlush(turnover)
         return planning.planFor(turnover, now).toView()
+    }
+
+    @Transactional
+    fun repeatPreviousAssignments(propertyId: Long, date: LocalDate, actor: String): RepeatResult {
+        val contexts = planning.planDay(propertyId, date, clock.instant()).contexts
+        val active = housekeeperRepository.findByPropertyIdAndActiveTrueOrderByName(propertyId).map { it.code }.toSet()
+        val targets = contexts.filter { it.turnover.assigneeCode == null && it.turnover.status != TurnoverStatus.READY }
+        var assigned = 0
+        targets.forEach { ctx ->
+            val code = ctx.previousAssigneeCode?.takeIf { it in active } ?: return@forEach
+            assign(ctx.turnover.id, code, "전날 담당", actor, null)
+            assigned++
+        }
+        return RepeatResult(assigned = assigned, skipped = targets.size - assigned)
+    }
+
+    private fun editable(turnoverId: Long): Turnover {
+        val turnover = turnoverRepository.findById(turnoverId).orElseThrow { NotFound("객실 준비 $turnoverId 없음") }
+        val today = planning.today(turnover.propertyId, clock.instant())
+        if (turnover.status == TurnoverStatus.READY && turnover.businessDate.isBefore(today)) {
+            throw DomainRuleViolation("지난 날짜 기록은 바꿀 수 없습니다")
+        }
+        return turnover
     }
 
     @Transactional

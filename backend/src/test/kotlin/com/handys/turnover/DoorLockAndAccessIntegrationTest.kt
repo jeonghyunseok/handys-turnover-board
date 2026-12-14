@@ -43,7 +43,7 @@ class DoorLockAndAccessIntegrationTest {
     fun clean() {
         jdbc.execute("delete from early_checkin_inquiry; delete from turnover_event; delete from turnover; delete from reservation;")
         gangnam = properties.findByCode("GANGNAM")!!.id
-        jdbc.update("delete from housekeeper where name = '신규직원' or (name = '김하늘' and id <> (select min(id) from housekeeper where name = '김하늘'))")
+        jdbc.update("delete from housekeeper where name in ('신규직원', 'Nguyen Van An') or (name = '김하늘' and id <> (select min(id) from housekeeper where name = '김하늘'))")
         jdbc.update("update housekeeper set active = true")
         clock.set(kst("09:00"))
 
@@ -244,7 +244,7 @@ class DoorLockAndAccessIntegrationTest {
         fun register(role: String) = mvc.post("/api/properties/$gangnam/housekeepers") {
             header("X-Actor-Role", role)
             contentType = MediaType.APPLICATION_JSON
-            content = """{"name":"신규직원","code":"hk9001"}"""
+            content = """{"name":"신규직원","code":"hk9001","phone":"010-9000-0001","company":"한빛 클린"}"""
         }
         register("HOUSEKEEPER").andExpect { status { isForbidden() } }
         val id = om.readTree(register("MANAGER").andExpect { status { isOk() } }.andReturn().response.contentAsString)["id"].asLong()
@@ -271,14 +271,96 @@ class DoorLockAndAccessIntegrationTest {
             contentType = MediaType.APPLICATION_JSON
             content = body
         }
-        val twin = om.readTree(register("""{"name":"김하늘"}""").andExpect { status { isOk() } }.andReturn().response.contentAsString)
+        val twin = om.readTree(register("""{"name":"김하늘","phone":"01090000002"}""").andExpect { status { isOk() } }.andReturn().response.contentAsString)
         assertTrue(twin["code"].asText().startsWith("HK"))
-        register("""{"name":"다른사람","code":"${twin["code"].asText()}"}""").andExpect { status { isConflict() } }
-        register("""{"name":"잘못된사번","code":"사번!"}""").andExpect { status { isBadRequest() } }
+        register("""{"name":"다른사람","code":"${twin["code"].asText()}","phone":"01090000003"}""").andExpect { status { isConflict() } }
+        register("""{"name":"잘못된사번","code":"사번!","phone":"01090000004"}""").andExpect { status { isBadRequest() } }
+
+        register("""{"name":"김하늘","phone":"01090000002"}""").andExpect { status { isConflict() } }
+        register("""{"name":"홍길동1","phone":"01090000005"}""").andExpect { status { isBadRequest() } }
+        register("""{"name":"홍길동","phone":"02-123-4567"}""").andExpect { status { isBadRequest() } }
+        register("""{"name":"홍길동","phone":"01090000006","company":"<script>"}""").andExpect { status { isBadRequest() } }
+        register("""{"name":"Nguyen Van An","phone":"01090000007","company":"한빛 클린"}""").andExpect { status { isOk() } }
+        val contacts = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers/contacts") { header("X-Actor-Role", "MANAGER") }.andReturn().response.contentAsString)
+        assertTrue(contacts.any { it["phone"].asText() == "01090000007" && it["company"].asText() == "한빛 클린" })
+        mvc.get("/api/properties/$gangnam/housekeepers/contacts") { header("X-Actor-Role", "HOUSEKEEPER") }.andExpect { status { isForbidden() } }
+        val open = om.readTree(mvc.get("/api/properties/$gangnam/housekeepers").andReturn().response.contentAsString)
+        assertTrue(open.none { it.has("phone") })
 
         clock.set(kst("11:05")); door("GUEST_EXIT")
         clock.set(kst("11:10")); door("STAFF_ENTER", twin["code"].asText())
         assertEquals(twin["code"].asText(), room301()["assigneeCode"].asText())
         assertEquals("김하늘", room301()["assignee"].asText())
+    }
+
+    @Test
+    fun `전날 담당 이어 배정, 일괄 처리, 지난 날짜 잠금`() {
+        mvc.post("/api/reservations/import") {
+            contentType = MediaType.APPLICATION_JSON
+            content = om.writeValueAsString(
+                mapOf(
+                    "reservations" to listOf(
+                        row("R-PREV-301", "301", kst("15:00", day.minusDays(2)), kst("11:00", day.minusDays(1))),
+                        row("R-OUT-302", "302", kst("15:00", day.minusDays(1)), kst("10:00")),
+                    ),
+                ),
+            )
+        }.andExpect { status { isOk() } }
+        val code = codeOf("김하늘")!!
+        val manager: org.springframework.test.web.servlet.MockHttpServletRequestDsl.() -> Unit = {
+            header("X-Actor-Role", "MANAGER"); contentType = MediaType.APPLICATION_JSON
+        }
+        fun board(date: LocalDate) = om.readTree(mvc.get("/api/properties/$gangnam/board?date=$date").andReturn().response.contentAsString)["turnovers"]
+        val prev = board(day.minusDays(1)).first { it["room"]["number"].asText() == "301" }
+        assertEquals(2, board(day).count { it["room"]["number"].asText() == "301" }, "어제 못 끝낸 방은 오늘로 이어진다")
+        mvc.post("/api/turnovers/${prev["id"].asLong()}/status") {
+            manager(); content = """{"status":"READY","assigneeCode":"$code","reason":"어제 완료"}"""
+        }.andExpect { status { isOk() } }
+        assertEquals(1, board(day).count { it["room"]["number"].asText() == "301" })
+        assertEquals(code, room301()["previousAssigneeCode"].asText())
+
+        clock.set(kst("09:30"))
+        val repeat = om.readTree(mvc.post("/api/properties/$gangnam/assignments/repeat?date=$day") { manager() }.andExpect { status { isOk() } }.andReturn().response.contentAsString)
+        assertEquals(1, repeat["assigned"].asInt())
+        assertEquals(code, room301()["assigneeCode"].asText())
+
+        val ids = board(day).map { it["id"].asLong() }
+        val forHousekeeper = om.readTree(
+            mvc.post("/api/turnovers/bulk/transitions") {
+                header("X-Actor-Role", "HOUSEKEEPER"); header("X-Actor", code); contentType = MediaType.APPLICATION_JSON
+                content = om.writeValueAsString(mapOf("ids" to ids, "action" to "FINISH_CLEANING"))
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString,
+        )
+        assertEquals(2, forHousekeeper["failed"].size(), forHousekeeper.toString())
+        assertTrue(forHousekeeper["failed"].all { it["message"].asText().isNotBlank() })
+
+        clock.set(kst("11:30"))
+        mvc.post("/api/turnovers/bulk/status") {
+            header("X-Actor-Role", "HOUSEKEEPER"); contentType = MediaType.APPLICATION_JSON
+            content = om.writeValueAsString(mapOf("ids" to ids, "status" to "READY", "reason" to "확인"))
+        }.andExpect { status { isForbidden() } }
+        mvc.post("/api/turnovers/bulk/status") {
+            manager(); content = om.writeValueAsString(mapOf("ids" to ids, "status" to "DIRTY"))
+        }.andExpect { status { isBadRequest() } }
+        val toDirty = om.readTree(
+            mvc.post("/api/turnovers/bulk/status") {
+                manager(); content = om.writeValueAsString(mapOf("ids" to ids, "status" to "DIRTY", "reason" to "퇴실 확인"))
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString,
+        )
+        assertEquals(2, toDirty["done"].size(), toDirty.toString())
+
+        val finished = om.readTree(
+            mvc.post("/api/turnovers/bulk/transitions") {
+                header("X-Actor-Role", "HOUSEKEEPER"); header("X-Actor", code); contentType = MediaType.APPLICATION_JSON
+                content = om.writeValueAsString(mapOf("ids" to ids, "action" to "FINISH_CLEANING"))
+            }.andExpect { status { isOk() } }.andReturn().response.contentAsString,
+        )
+        assertEquals(2, finished["done"].size(), finished.toString())
+        assertTrue(board(day).all { it["status"].asText() == "READY" })
+
+        clock.set(kst("09:00", day.plusDays(1)))
+        mvc.post("/api/turnovers/${room301()["id"].asLong()}/status") {
+            manager(); content = """{"status":"DIRTY","reason":"다시"}"""
+        }.andExpect { status { isConflict() } }
     }
 }

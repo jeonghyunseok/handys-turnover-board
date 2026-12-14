@@ -218,6 +218,25 @@ input.input {
   color: var(--color-text-3);
 }
 
+.checkCell {
+  padding: 0 0 0 var(--space-4) !important;
+  vertical-align: middle;
+}
+.check {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-ink);
+  cursor: pointer;
+}
+.cardPick {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  padding-left: var(--space-4);
+}
+
 @media (max-width: 760px) {
   .scroll {
     display: none;

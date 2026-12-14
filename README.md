@@ -119,5 +119,6 @@ GitHub Actions 가 push 마다 세 영역을 모두 돌린다.
 5. [데이터 설계](docs/05-data-model.md)
 6. [보안](docs/06-security.md)
 7. [디자인 시스템](docs/07-design-system.md)
+8. [검증 방법과 개선 방안](docs/08-validation-and-next.md)
 
 데이터는 모두 가상이다.

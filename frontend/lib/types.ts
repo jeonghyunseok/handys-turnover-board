@@ -19,6 +19,16 @@ export interface Housekeeper {
   name: string;
 }
 
+export interface HousekeeperContact extends Housekeeper {
+  phone: string | null;
+  company: string | null;
+}
+
+export interface BulkResult {
+  done: number[];
+  failed: { id: number; roomNumber: string | null; message: string }[];
+}
+
 export interface Risk {
   level: RiskLevel;
   label: string;
@@ -66,6 +76,9 @@ export interface Turnover {
   queueDelayMinutes: number;
   deferred: boolean;
   version: number;
+  previousAssignee?: string | null;
+  previousAssigneeCode?: string | null;
+  businessDate?: string;
 }
 
 export interface BoardSummary {

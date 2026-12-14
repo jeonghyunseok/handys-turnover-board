@@ -1,13 +1,20 @@
 import type { NextConfig } from "next";
 
+const ga = process.env.NEXT_PUBLIC_GA_ID
+  ? " https://www.googletagmanager.com"
+  : "";
+const gaConnect = process.env.NEXT_PUBLIC_GA_ID
+  ? " https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com"
+  : "";
+
 const csp = [
   "default-src 'self'",
 
-  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline'${ga}${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
-  "img-src 'self' data:",
-  "connect-src 'self'",
+  `img-src 'self' data:${gaConnect}`,
+  `connect-src 'self'${gaConnect}`,
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -7,10 +7,24 @@ import { ListSkeleton, Spinner } from "@/components/ui/Loading";
 import { Select } from "@/components/ui/Select";
 import { RISK_TONE, STATUS_TONE, Tag } from "@/components/ui/Tag";
 import { api, ApiError } from "@/lib/api";
-import { duration, hhmm, nextAction } from "@/lib/format";
+import { hhmm, nextAction } from "@/lib/format";
 import { usePolling } from "@/lib/hooks";
 import { prefersReducedMotion, useFlip } from "@/lib/motion";
-import type { Housekeeper, Turnover } from "@/lib/types";
+import { track } from "@/lib/analytics";
+import { LANGS, WORDS, useLang, type Words } from "@/lib/i18n";
+import { DateNav } from "@/components/ui/DateNav";
+import {
+  companyName,
+  formatPhone,
+  isCompanyName,
+  isPersonName,
+  isPhone,
+  isStaffCode,
+  personName,
+  phoneDigits,
+  staffCode,
+} from "@/lib/inputRules";
+import type { Housekeeper, HousekeeperContact, Turnover } from "@/lib/types";
 import styles from "./housekeeper.module.css";
 
 export default function HousekeeperPage() {
@@ -18,26 +32,26 @@ export default function HousekeeperPage() {
   return role === "HOUSEKEEPER" ? <MyWork /> : <StaffOverview />;
 }
 
-const DOOR_HINT: Record<string, string> = {
-  WAITING_CHECKOUT: "퇴실: 게스트 출입 시 자동 기록",
-  DIRTY: "청소 시작: 직원 코드 출입 시 자동 기록",
-  CLEANING: "청소 완료: 직원 퇴장 시 자동 기록",
-};
 const LEAVE_MS = 240;
-function since(d: Date) {
+function since(d: Date, w: Words) {
   const minutes = Math.floor((Date.now() - d.getTime()) / 60_000);
-  return minutes < 1 ? "방금 갱신" : `${minutes}분 전 갱신`;
+  return minutes < 1 ? w.updatedNow : w.updatedAgo(minutes);
+}
+
+function span(minutes: number | null, w: Words) {
+  if (minutes === null) return "-";
+  const sign = minutes < 0 ? "-" : "";
+  return `${sign}${w.minutes(Math.abs(Math.round(minutes)))}`;
 }
 
 function MyWork() {
   const { propertyId, actor, actorName, openTurnover } = useShell();
-  const [armedId, setArmedId] = useState<number | null>(null);
-  useEffect(() => {
-    if (armedId === null) return;
-    const timer = setTimeout(() => setArmedId(null), 4000);
-    return () => clearTimeout(timer);
-  }, [armedId]);
+  const [lang, setLang] = useLang();
+  const w = WORDS[lang];
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [leavingId, setLeavingId] = useState<number | null>(null);
 
@@ -55,14 +69,52 @@ function MyWork() {
         Number(b.status === "CLEANING") - Number(a.status === "CLEANING"),
     );
   const done = list.filter((t) => t.status === "READY");
-  const [first, ...rest] = todo;
-  const listRef = useFlip<HTMLOListElement>([rest.map((t) => t.id).join(",")]);
+  const [first] = todo;
+  const listRef = useFlip<HTMLOListElement>([todo.map((t) => t.id).join(",")]);
+  const open = new Set(todo.map((t) => t.id));
+  const chosen = [...picked].filter((id) => open.has(id));
+  const allOn = todo.length > 0 && chosen.length === todo.length;
+  const flip = (id: number, on: boolean) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  async function bulk(action: "START_CLEANING" | "FINISH_CLEANING") {
+    setBulkBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await api.bulkTransition(chosen, action);
+      track("bulk_cleaning_record", {
+        action,
+        lang,
+        count: result.done.length,
+        failed: result.failed.length,
+      });
+      setNotice(
+        w.bulkDone(
+          result.done.length,
+          result.failed.map((f) => w.room(f.roomNumber ?? String(f.id))),
+        ),
+      );
+      setPicked(new Set(result.failed.map((f) => f.id)));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      await tasks.refresh();
+      setBulkBusy(false);
+    }
+  }
 
   async function reopen(t: Turnover) {
     setBusyId(t.id);
     setError(null);
     try {
       await api.transition(t.id, "REOPEN", t.version, "완료 오기록");
+      track("reopen_cleaning", { lang });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -78,6 +130,7 @@ function MyWork() {
     setError(null);
     try {
       await api.transition(t.id, next.action, t.version, "도어락 기록 누락");
+      track("manual_record", { action: next.action, lang });
       if (next.action === "FINISH_CLEANING" && !prefersReducedMotion()) {
         setLeavingId(t.id);
         await new Promise((r) => setTimeout(r, LEAVE_MS));
@@ -85,7 +138,7 @@ function MyWork() {
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 409
-          ? "변경 충돌, 최신 정보로 갱신"
+          ? w.conflict
           : String((e as Error).message ?? e),
       );
     } finally {
@@ -96,18 +149,28 @@ function MyWork() {
   }
 
   return (
-    <div className={styles.main} data-tour="tasks">
+    <div className={styles.main} data-tour="tasks" lang={lang}>
+      <div className={styles.langRow}>
+        <Select
+          label="Language"
+          value={lang}
+          options={LANGS}
+          onChange={(l) => {
+            track("language_change", { lang: l });
+            setLang(l);
+          }}
+          align="right"
+        />
+      </div>
       <div className={styles.helloRow}>
         <p className={styles.hello}>
-          <span>
-            <strong>{actorName}</strong>님, 오늘 끝낸 방 {done.length}실
-          </span>
+          <span>{w.hello(actorName, done.length)}</span>
           {tasks.loading && tasks.data && <Spinner size={12} />}
         </p>
         {tasks.updatedAt && (
           <span className={styles.synced}>
-            {tasks.error ? "연결 끊김, " : ""}
-            {since(tasks.updatedAt)}
+            {tasks.error ? w.offline : ""}
+            {since(tasks.updatedAt, w)}
           </span>
         )}
       </div>
@@ -117,50 +180,99 @@ function MyWork() {
           {error}
         </p>
       )}
+      {notice && (
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+      )}
 
-      <section aria-label="다음 작업" className={styles.section}>
-        <h2 className={styles.label}>다음 작업</h2>
+      <section aria-label={w.next} className={styles.section}>
+        <h2 className={styles.label}>{w.next}</h2>
         {!tasks.data ? (
           <ListSkeleton rows={1} />
         ) : first ? (
           <NextCard
             key={first.id}
             t={first}
+            w={w}
             busy={busyId === first.id}
             leaving={leavingId === first.id}
             onManual={() => manual(first)}
           />
         ) : (
-          <p className={styles.empty}>대기 객실 없음</p>
+          <p className={styles.empty}>{w.noWaiting}</p>
         )}
       </section>
 
-      {rest.length > 0 && (
-        <section aria-label="남은 배정" className={styles.section}>
-          <h2 className={styles.label}>남은 배정 {rest.length}실</h2>
+      {todo.length > 0 && (
+        <section aria-label={w.remaining(todo.length)} className={styles.section}>
+          <div className={styles.pickHead}>
+            <label className={styles.pickAll}>
+              <input
+                type="checkbox"
+                className={styles.check}
+                checked={allOn}
+                aria-label={w.selectAll}
+                onChange={(e) =>
+                  setPicked(
+                    e.target.checked ? new Set(todo.map((t) => t.id)) : new Set(),
+                  )
+                }
+              />
+              <span className={styles.label}>{w.remaining(todo.length)}</span>
+            </label>
+            <span className={styles.muted}>{w.pickHint}</span>
+          </div>
           <ol ref={listRef} className={styles.queue}>
-            {rest.map((t) => (
-              <li key={t.id} data-flip-key={t.id} className={styles.queueRow}>
-                <span className={styles.order}>{t.priority ?? "-"}</span>
-                <strong>{t.room.number}</strong>
-                <span className={styles.muted}>{t.statusLabel}</span>
-                <span className={styles.deadline}>
-                  {t.risk.deadline ? `${hhmm(t.risk.deadline)}까지` : ""}
-                </span>
-                <Tag tone={RISK_TONE[t.risk.level]}>{t.risk.label}</Tag>
+            {todo.map((t) => (
+              <li key={t.id} data-flip-key={t.id} className={styles.pickRow}>
+                <input
+                  type="checkbox"
+                  className={styles.check}
+                  aria-label={w.room(t.room.number)}
+                  checked={picked.has(t.id)}
+                  onChange={(e) => flip(t.id, e.target.checked)}
+                />
+                <button
+                  className={styles.queueButton}
+                  onClick={() => openTurnover(t.id)}
+                >
+                  <span className={styles.order}>{t.priority ?? "-"}</span>
+                  <strong>{t.room.number}</strong>
+                  <span className={styles.muted}>{w.status[t.status]}</span>
+                  <span className={styles.deadline}>
+                    {t.risk.deadline ? w.until(hhmm(t.risk.deadline)) : ""}
+                  </span>
+                  <Tag tone={RISK_TONE[t.risk.level]}>{w.risk[t.risk.level]}</Tag>
+                </button>
               </li>
             ))}
           </ol>
+          {chosen.length > 0 && (
+            <div className={styles.pickBar}>
+              <strong>{w.selected(chosen.length)}</strong>
+              <Button
+                busy={bulkBusy}
+                onClick={() => bulk("START_CLEANING")}
+              >
+                {w.action.START_CLEANING}
+              </Button>
+              <Button
+                variant="primary"
+                busy={bulkBusy}
+                onClick={() => bulk("FINISH_CLEANING")}
+              >
+                {w.action.FINISH_CLEANING}
+              </Button>
+            </div>
+          )}
         </section>
       )}
 
       {done.length > 0 && (
-        <section aria-label="끝낸 방" className={styles.section}>
-          <h2 className={styles.label}>끝낸 방 {done.length}실</h2>
-          <p className={styles.doneNote}>
-            완료 후 20분 안에는 되돌려 청소를 이어 갈 수 있습니다. 시간이 지난
-            방은 매니저에게 요청하세요.
-          </p>
+        <section aria-label={w.doneRooms(done.length)} className={styles.section}>
+          <h2 className={styles.label}>{w.doneRooms(done.length)}</h2>
+          <p className={styles.doneNote}>{w.reopenNote}</p>
           <ol className={styles.queue}>
             {done.map((t) => (
               <li key={t.id} className={styles.assignRow}>
@@ -169,31 +281,28 @@ function MyWork() {
                   onClick={() => openTurnover(t.id)}
                 >
                   <strong>{t.room.number}</strong>
-                  <span className={styles.muted}>{t.room.typeLabel}</span>
+                  <span className={styles.muted}>
+                    {w.roomType[t.room.type] ?? t.room.typeLabel}
+                  </span>
                   <span className={styles.deadline}>
-                    완료 {hhmm(t.readyAt)}
+                    {w.doneAt(hhmm(t.readyAt))}
                     {t.reopenable && t.reopenUntil
-                      ? `, ${hhmm(t.reopenUntil)}까지`
+                      ? `, ${w.until(hhmm(t.reopenUntil))}`
                       : ""}
                   </span>
                 </button>
                 <Button
                   size="sm"
-                  variant={armedId === t.id ? "primary" : "secondary"}
                   disabled={!t.reopenable || busyId !== null}
                   busy={busyId === t.id}
                   title={
                     t.reopenable
                       ? undefined
-                      : "완료 후 20분이 지나 되돌릴 수 없음"
+                      : w.reopenExpired
                   }
-                  onClick={() => {
-                    if (armedId !== t.id) return setArmedId(t.id);
-                    setArmedId(null);
-                    reopen(t);
-                  }}
+                  onClick={() => reopen(t)}
                 >
-                  {armedId === t.id ? "한 번 더" : "되돌리기"}
+                  {w.reopen}
                 </Button>
               </li>
             ))}
@@ -206,84 +315,77 @@ function MyWork() {
 
 function NextCard({
   t,
+  w,
   busy,
   leaving,
   onManual,
 }: {
   t: Turnover;
+  w: Words;
   busy: boolean;
   leaving: boolean;
   onManual: () => void;
 }) {
   const next = nextAction(t);
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(timer);
-  }, [armed]);
   return (
     <article className={`${styles.card} ${leaving ? styles.leaving : ""}`}>
       <div className={styles.cardTop}>
         <div>
           <div className={styles.room}>{t.room.number}</div>
-          <div className={styles.muted}>{t.room.typeLabel}</div>
+          <div className={styles.muted}>
+            {w.roomType[t.room.type] ?? t.room.typeLabel}
+          </div>
         </div>
         <div className={styles.tags}>
-          <Tag tone={STATUS_TONE[t.status]}>{t.statusLabel}</Tag>
-          <Tag tone={RISK_TONE[t.risk.level]}>{t.risk.label}</Tag>
+          <Tag tone={STATUS_TONE[t.status]}>{w.status[t.status]}</Tag>
+          <Tag tone={RISK_TONE[t.risk.level]}>{w.risk[t.risk.level]}</Tag>
         </div>
       </div>
 
       <dl className={styles.facts}>
         <div>
-          <dt>준비 마감</dt>
+          <dt>{w.deadline}</dt>
           <dd>{hhmm(t.risk.deadline)}</dd>
         </div>
         <div>
-          <dt>예상 완료</dt>
+          <dt>{w.projected}</dt>
           <dd>{hhmm(t.risk.projectedReadyAt)}</dd>
         </div>
         <div>
-          <dt>여유</dt>
-          <dd>{t.risk.deadline ? duration(t.risk.slackMinutes) : "-"}</dd>
+          <dt>{w.slack}</dt>
+          <dd>{t.risk.deadline ? span(t.risk.slackMinutes, w) : "-"}</dd>
         </div>
       </dl>
 
       {t.status === "WAITING_CHECKOUT" && (
         <p className={styles.hint}>
-          퇴실 예정 {hhmm(t.checkOutAt)}
-          {t.risk.checkoutOverdue ? ", 퇴실 시각 경과, 현장 확인 필요" : ""}
+          {w.checkoutAt(hhmm(t.checkOutAt))}
+          {t.risk.checkoutOverdue ? w.checkoutOverdue : ""}
         </p>
       )}
 
       {t.earlyRequest && (
         <p className={styles.hint}>
-          이른 입실 요청 {hhmm(t.earlyRequest.requestedAt)}, 안내{" "}
-          {hhmm(t.earlyRequest.offeredAt)}
+          {w.early(
+            hhmm(t.earlyRequest.requestedAt),
+            hhmm(t.earlyRequest.offeredAt),
+          )}
         </p>
       )}
 
       <p className={styles.door}>
         <span className={styles.doorDot} aria-hidden />
-        {DOOR_HINT[t.status]}
+        {w.door[t.status]}
       </p>
 
       {next && (
         <Button
-          variant={armed ? "primary" : "secondary"}
           block
           busy={busy}
-          onClick={() => {
-            if (!armed) return setArmed(true);
-            setArmed(false);
-            onManual();
-          }}
+          onClick={onManual}
           className={styles.manual}
         >
-          {armed
-            ? `한 번 더 눌러 ${next.label} 기록`
-            : `수동 기록: ${next.label}`}
+          {w.record(w.action[next.action])}
         </Button>
       )}
     </article>
@@ -291,8 +393,18 @@ function NextCard({
 }
 
 function StaffOverview() {
-  const { board, propertyId, openTurnover, refreshBoard, refreshStaff } =
-    useShell();
+  const {
+    board,
+    propertyId,
+    openTurnover,
+    refreshBoard,
+    refreshStaff,
+    date,
+    today,
+  } = useShell();
+  const past = !!date && !!today && date < today;
+  const [repeating, setRepeating] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [staff, setStaff] = useState<Housekeeper[] | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -322,6 +434,29 @@ function StaffOverview() {
   const load = Object.fromEntries(
     staff.map((h) => [h.code, mine(h.code).length]),
   );
+  const active = new Set(staff.map((h) => h.code));
+  const repeatable = unassigned.filter(
+    (t) => t.previousAssigneeCode && active.has(t.previousAssigneeCode),
+  ).length;
+
+  async function repeat() {
+    if (!propertyId || !board) return;
+    setRepeating(true);
+    setError(null);
+    try {
+      const r = await api.repeatAssignments(propertyId, board.date);
+      track("repeat_assignment", { count: r.assigned, skipped: r.skipped });
+      setNotice(
+        `${r.assigned}실 전날 담당으로 배정${r.skipped ? `, ${r.skipped}실은 직접 지정` : ""}`,
+      );
+      refreshBoard();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRepeating(false);
+    }
+  }
+
   const lightest = [...staff].sort(
     (a, b) => (load[a.code] ?? 0) - (load[b.code] ?? 0),
   )[0]?.code;
@@ -351,6 +486,10 @@ function StaffOverview() {
 
   return (
     <div className={styles.overview}>
+      <div className={styles.dateRow}>
+        <DateNav />
+        {past && <Tag tone="gray">지난 날짜 기록</Tag>}
+      </div>
       <dl className={styles.summary}>
         <div>
           <dt>하우스키퍼</dt>
@@ -371,10 +510,22 @@ function StaffOverview() {
           {error}
         </p>
       )}
+      {notice && (
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+      )}
 
-      {unassigned.length > 0 && (
+      {!past && unassigned.length > 0 && (
         <section className={styles.section}>
-          <h2 className={styles.label}>미배정 {unassigned.length}실</h2>
+          <div className={styles.pickHead}>
+            <h2 className={styles.label}>미배정 {unassigned.length}실</h2>
+            {repeatable > 0 && (
+              <Button size="sm" busy={repeating} onClick={repeat}>
+                {`전날 담당으로 배정 ${repeatable}실`}
+              </Button>
+            )}
+          </div>
 
           <ol className={styles.queue}>
             {unassigned.map((t) => (
@@ -394,15 +545,25 @@ function StaffOverview() {
                 <Select
                   label={`${t.room.number} 담당`}
                   value={null}
-                  placeholder={busy === t.id ? "배정 중" : "담당 지정"}
+                  placeholder={
+                    busy === t.id
+                      ? "배정 중"
+                      : t.previousAssignee
+                        ? `전날 ${t.previousAssignee}`
+                        : "담당 지정"
+                  }
                   disabled={busy !== null}
                   options={staff.map((h) => ({
                     value: h.code,
                     label: h.name,
-                    hint:
-                      h.code === lightest
-                        ? `${h.code}, 남은 ${load[h.code]}실, 추천`
-                        : `${h.code}, 남은 ${load[h.code]}실`,
+                    hint: [
+                      h.code,
+                      `남은 ${load[h.code]}실`,
+                      h.code === t.previousAssigneeCode && "전날 담당",
+                      h.code === lightest && "추천",
+                    ]
+                      .filter(Boolean)
+                      .join(", "),
                   }))}
                   onChange={(code) => assign(t, code)}
                   align="right"
@@ -475,12 +636,12 @@ function StaffOverview() {
         </div>
       </section>
 
-      <StaffManager
+      {!past && <StaffManager
         propertyId={propertyId}
         staff={staff}
         load={load}
         onChanged={changed}
-      />
+      />}
     </div>
   );
 }
@@ -498,8 +659,24 @@ function StaffManager({
 }) {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [company, setCompany] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [contacts, setContacts] = useState<HousekeeperContact[]>([]);
+  useEffect(() => {
+    if (propertyId)
+      api
+        .contacts(propertyId)
+        .then(setContacts)
+        .catch(() => setContacts([]));
+  }, [propertyId, staff]);
+  const contactOf = new Map(contacts.map((c) => [c.id, c]));
+  const ready =
+    isPersonName(name) &&
+    isPhone(phone) &&
+    isStaffCode(code) &&
+    isCompanyName(company);
 
   async function run(job: () => Promise<unknown>) {
     setBusy(true);
@@ -523,13 +700,24 @@ function StaffManager({
           className={styles.addForm}
           onSubmit={(e) => {
             e.preventDefault();
-            const n = name.trim();
-            if (n)
+            if (ready)
               run(() =>
-                api.registerHousekeeper(propertyId, n, code.trim()).then(() => {
-                  setName("");
-                  setCode("");
-                }),
+                api
+                  .registerHousekeeper(propertyId, {
+                    name: name.trim(),
+                    phone,
+                    code,
+                    company: company.trim(),
+                  })
+                  .then(() => {
+                    track("housekeeper_register", {
+                      has_company: !!company.trim(),
+                    });
+                    setName("");
+                    setCode("");
+                    setPhone("");
+                    setCompany("");
+                  }),
               );
           }}
         >
@@ -537,9 +725,28 @@ function StaffManager({
             className={styles.input}
             value={name}
             maxLength={20}
-            placeholder="이름"
+            placeholder="이름 (한글, 영문)"
             aria-label="새 하우스키퍼 이름"
-            onChange={(e) => setName(e.target.value)}
+            autoComplete="off"
+            onChange={(e) => setName(personName(e.target.value))}
+          />
+          <input
+            className={styles.input}
+            value={formatPhone(phone)}
+            inputMode="numeric"
+            placeholder="휴대폰 번호"
+            aria-label="새 하우스키퍼 휴대폰 번호"
+            autoComplete="off"
+            onChange={(e) => setPhone(phoneDigits(e.target.value))}
+          />
+          <input
+            className={styles.input}
+            value={company}
+            maxLength={40}
+            placeholder="소속 (외주 업체)"
+            aria-label="새 하우스키퍼 소속"
+            autoComplete="off"
+            onChange={(e) => setCompany(companyName(e.target.value))}
           />
           <input
             className={styles.input}
@@ -547,9 +754,10 @@ function StaffManager({
             maxLength={20}
             placeholder="사번 (비우면 자동)"
             aria-label="새 하우스키퍼 사번"
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
+            autoComplete="off"
+            onChange={(e) => setCode(staffCode(e.target.value))}
           />
-          <Button type="submit" busy={busy} disabled={!name.trim()}>
+          <Button type="submit" busy={busy} disabled={!ready}>
             등록
           </Button>
         </form>
@@ -558,6 +766,19 @@ function StaffManager({
             <li key={h.id}>
               <span>{h.name}</span>
               <span className={styles.code}>{h.code}</span>
+              {contactOf.get(h.id)?.phone && (
+                <a
+                  className={styles.code}
+                  href={`tel:${contactOf.get(h.id)!.phone}`}
+                >
+                  {formatPhone(contactOf.get(h.id)!.phone!)}
+                </a>
+              )}
+              {contactOf.get(h.id)?.company && (
+                <span className={styles.code}>
+                  {contactOf.get(h.id)!.company}
+                </span>
+              )}
               <button
                 className={styles.remove}
                 disabled={busy || (load[h.code] ?? 0) > 0}
@@ -576,8 +797,10 @@ function StaffManager({
           ))}
         </ul>
         <p className={styles.managerNote}>
-          사번이 사람을 구분하고 도어락 직원 코드가 됩니다. 같은 이름도 사번이
-          다르면 등록됩니다. 배정이 남은 직원은 제외할 수 없습니다.
+          사번이 사람을 구분하고 도어락 출입 코드가 됩니다. 같은 이름도 사번이
+          다르면 등록되고, 같은 휴대폰 번호는 한 사람만 등록됩니다. 외주
+          인력은 소속에 업체명을 적습니다. 배정이 남은 직원은 제외할 수
+          없습니다. 전화번호는 매니저에게만 보입니다.
         </p>
         {error && (
           <p className={styles.error} role="alert">

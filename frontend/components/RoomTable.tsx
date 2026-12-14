@@ -15,6 +15,7 @@ import {
 import { duration, hhmm, reason } from "@/lib/format";
 import { useChanged, useFlip } from "@/lib/motion";
 import type { Turnover, TurnoverStatus } from "@/lib/types";
+import { roomQuery } from "@/lib/inputRules";
 import styles from "./RoomTable.module.css";
 
 type SortKey = "risk" | "room" | "nextCheckIn" | "projected" | "priority";
@@ -60,11 +61,15 @@ export function RoomTable({
   now,
   only,
   onlyKey = "",
+  selected,
+  onSelect,
 }: {
   turnovers: Turnover[];
   now: string;
   only?: (t: Turnover) => boolean;
   onlyKey?: string;
+  selected?: Set<number>;
+  onSelect?: (ids: number[], on: boolean) => void;
 }) {
   const [filter, setFilter] = useState<string>("ALL");
   const [status, setStatus] = useState<TurnoverStatus | "ALL">("ALL");
@@ -136,10 +141,11 @@ export function RoomTable({
     <input
       className={styles.input}
       value={query}
-      onChange={(e) => setQuery(e.target.value)}
+      onChange={(e) => setQuery(roomQuery(e.target.value))}
       placeholder="객실 번호"
       aria-label="객실 번호 검색"
       inputMode="numeric"
+      maxLength={4}
     />
   );
 
@@ -155,6 +161,13 @@ export function RoomTable({
     paged.slice.map((t) => t.id).join(","),
   ]);
   const { openTurnover } = useShell();
+  const pageIds = paged.slice.map((t) => t.id);
+  const pageOn =
+    !!selected && pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const pageSome = !!selected && pageIds.some((id) => selected.has(id));
+  const pick = onSelect
+    ? (t: Turnover) => (on: boolean) => onSelect([t.id], on)
+    : undefined;
 
   function toggle(key: SortKey) {
     setSort((s) =>
@@ -228,12 +241,29 @@ export function RoomTable({
       <div className={styles.scroll}>
         <table ref={ref} className={styles.table}>
           <colgroup>
-            {[13, 11, 11, 9, 14, 12, 8, 7, 15].map((w, i) => (
+            {(onSelect
+              ? [4, 11, 11, 11, 8, 14, 12, 8, 7, 14]
+              : [13, 11, 11, 9, 14, 12, 8, 7, 15]
+            ).map((w, i) => (
               <col key={i} style={{ width: `${w}%` }} />
             ))}
           </colgroup>
           <thead>
             <tr>
+              {onSelect && (
+                <th rowSpan={2} className={styles.checkCell}>
+                  <input
+                    type="checkbox"
+                    className={styles.check}
+                    aria-label="이 페이지 객실 모두 선택"
+                    checked={pageOn}
+                    ref={(el) => {
+                      if (el) el.indeterminate = pageSome && !pageOn;
+                    }}
+                    onChange={(e) => onSelect(pageIds, e.target.checked)}
+                  />
+                </th>
+              )}
               <Th k="room">객실</Th>
               <Th k="risk" tip={JUDGE_TIP}>
                 판단
@@ -296,13 +326,33 @@ export function RoomTable({
             </tr>
           </thead>
           {paged.slice.map((t) => (
-            <Row key={t.id} t={t} now={now} onOpen={() => openTurnover(t.id)} />
+            <Row
+              key={t.id}
+              t={t}
+              now={now}
+              onOpen={() => openTurnover(t.id)}
+              checked={selected?.has(t.id)}
+              onCheck={pick?.(t)}
+            />
           ))}
         </table>
       </div>
       <ul ref={cardsRef} className={styles.cards}>
         {paged.slice.map((t) => (
-          <li key={t.id} data-flip-key={t.id}>
+          <li
+            key={t.id}
+            data-flip-key={t.id}
+            className={pick ? styles.cardPick : undefined}
+          >
+            {pick && (
+              <input
+                type="checkbox"
+                className={styles.check}
+                aria-label={`${t.room.number}호 선택`}
+                checked={!!selected?.has(t.id)}
+                onChange={(e) => pick(t)(e.target.checked)}
+              />
+            )}
             <button
               className={styles.cardRow}
               onClick={() => openTurnover(t.id)}
@@ -359,10 +409,14 @@ function Row({
   t,
   now,
   onOpen,
+  checked,
+  onCheck,
 }: {
   t: Turnover;
   now: string;
   onOpen: () => void;
+  checked?: boolean;
+  onCheck?: (on: boolean) => void;
 }) {
   const changed = useChanged(`${t.status}|${t.risk.level}`);
   const why = reason(t, now);
@@ -377,6 +431,22 @@ function Row({
       aria-label={`${t.room.number}호 상세 보기`}
     >
       <tr>
+        {onCheck && (
+          <td
+            className={styles.checkCell}
+            rowSpan={why ? 2 : 1}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <input
+              type="checkbox"
+              className={styles.check}
+              aria-label={`${t.room.number}호 선택`}
+              checked={!!checked}
+              onChange={(e) => onCheck(e.target.checked)}
+            />
+          </td>
+        )}
         <td>
           <span className={styles.room}>
             <strong>{t.room.number}</strong>

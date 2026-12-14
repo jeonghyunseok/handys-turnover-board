@@ -1,32 +1,50 @@
 "use client";
 
 import { useState } from "react";
+import { BulkStatusBar, failureText } from "@/components/BulkBar";
 import { RoomTable } from "@/components/RoomTable";
 import { useShell } from "@/components/shell/AppShell";
 import { DateNav } from "@/components/ui/DateNav";
 import { BoardSkeleton, Spinner } from "@/components/ui/Loading";
 import { Stat } from "@/components/ui/Stat";
 import { judge } from "@/components/ui/Tag";
+import { track } from "@/lib/analytics";
+import { api } from "@/lib/api";
 import { hhmm } from "@/lib/format";
 import type { Turnover } from "@/lib/types";
 import styles from "./board.module.css";
 
-type Focus = "decided" | "late" | "tight" | "early";
+type Focus = "decided" | "late" | "unassigned" | "early";
 
 const ONLY: Record<Focus, (t: Turnover) => boolean> = {
   decided: (t) =>
     ["정시 완료", "늦게 완료", "마감 지남"].includes(judge(t).label),
   late: (t) => ["늦음", "마감 지남", "늦게 완료"].includes(judge(t).label),
-  tight: (t) => judge(t).label === "빠듯함",
+  unassigned: (t) => t.status !== "READY" && !t.assigneeCode,
   early: (t) => !!t.earlyRequest,
 };
 
 export default function BoardPage() {
-  const { board, boardError, boardLoading, date, today } = useShell();
+  const { board, boardError, boardLoading, date, today, staff, refreshBoard } =
+    useShell();
   const [focus, setFocus] = useState<Focus | null>(null);
-  const toggle = (k: Focus) => setFocus((f) => (f === k ? null : k));
-  const s = board?.summary;
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkNote, setBulkNote] = useState<string | null>(null);
+  const select = (ids: number[], on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+      return next;
+    });
+  const visible = new Set(board?.turnovers.map((t) => t.id) ?? []);
+  const picked = [...selected].filter((id) => visible.has(id));
   const past = !!date && !!today && date < today;
+  const toggle = (k: Focus) => {
+    if (focus !== k) track("board_focus", { focus: k, past_date: past });
+    setFocus((f) => (f === k ? null : k));
+  };
+  const s = board?.summary;
+  const unassigned = board?.turnovers.filter(ONLY.unassigned).length ?? 0;
   const tight =
     board?.turnovers.filter((t) => judge(t).label === "빠듯함").length ?? 0;
   const requests = board?.turnovers.filter((t) => t.earlyRequest) ?? [];
@@ -81,17 +99,21 @@ export default function BoardPage() {
             },
           },
           {
-            key: "tight",
-            count: tight,
+            key: "unassigned",
+            count: unassigned,
             stat: {
-              label: "빠듯함",
-              value: tight,
+              label: "미배정",
+              value: unassigned,
               unit: "실",
-              tone: tight > 0 ? "warn" : "gray",
-              note: `입실 가능 ${s.ready}실`,
+              tone: unassigned > 0 ? "warn" : "success",
+              note: past
+                ? "담당 없이 남은 객실"
+                : unassigned > 0
+                  ? `빠듯함 ${tight}실, 청소 배정에서 지정`
+                  : `모두 배정, 빠듯함 ${tight}실`,
               info: [
-                "여유 60분 이하인 객실",
-                "청소가 조금만 밀려도 늦을 수 있는 객실",
+                "아직 입실 가능이 아닌데 담당 하우스키퍼가 없는 객실",
+                "배정이 늦으면 순번과 예상 완료가 뒤로 밀림",
               ],
             },
           },
@@ -176,8 +198,35 @@ export default function BoardPage() {
               now={board.now}
               only={focus ? ONLY[focus] : undefined}
               onlyKey={focus ?? ""}
+              selected={past ? undefined : selected}
+              onSelect={past ? undefined : select}
             />
           </div>
+
+          {bulkNote && picked.length === 0 && (
+            <p className={styles.bulkNote} role="status">
+              {bulkNote}
+            </p>
+          )}
+          {!past && picked.length > 0 && (
+            <BulkStatusBar
+              count={picked.length}
+              staff={staff}
+              onClear={() => setSelected(new Set())}
+              onApply={async (status, reason, code) => {
+                const result = await api.bulkStatus(picked, status, reason, code);
+                track("bulk_status_change", {
+                  status,
+                  count: result.done.length,
+                  failed: result.failed.length,
+                });
+                setSelected(new Set(result.failed.map((f) => f.id)));
+                setBulkNote(failureText(result));
+                refreshBoard();
+                return result;
+              }}
+            />
+          )}
         </>
       )}
     </>

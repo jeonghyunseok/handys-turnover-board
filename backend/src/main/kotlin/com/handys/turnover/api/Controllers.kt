@@ -4,6 +4,7 @@ import com.handys.turnover.access.Allow
 import com.handys.turnover.access.Role
 import com.handys.turnover.common.stripControlChars
 import com.handys.turnover.property.application.HousekeeperCommandService
+import com.handys.turnover.property.application.HousekeeperContactView
 import com.handys.turnover.property.application.HousekeeperView
 import com.handys.turnover.property.application.PropertyQueryService
 import com.handys.turnover.property.application.PropertyView
@@ -11,6 +12,9 @@ import com.handys.turnover.reservation.application.ImportResult
 import com.handys.turnover.reservation.application.ReservationImportRow
 import com.handys.turnover.reservation.application.ReservationService
 import com.handys.turnover.turnover.application.BoardView
+import com.handys.turnover.turnover.application.BulkResult
+import com.handys.turnover.turnover.application.RepeatResult
+import com.handys.turnover.turnover.application.TurnoverBulkService
 import com.handys.turnover.turnover.application.EventView
 import com.handys.turnover.turnover.application.HistoryService
 import com.handys.turnover.turnover.application.TurnoverDetail
@@ -22,7 +26,10 @@ import com.handys.turnover.turnover.domain.TurnoverAction
 import com.handys.turnover.turnover.domain.TurnoverStatus
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Pattern
+import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -66,9 +73,21 @@ class PropertyController(
     fun housekeepers(@PathVariable propertyId: Long): List<HousekeeperView> = properties.housekeepers(propertyId)
 
     @Allow(Role.ADMIN, Role.MANAGER)
+    @GetMapping("/{propertyId}/housekeepers/contacts")
+    fun housekeeperContacts(@PathVariable propertyId: Long): List<HousekeeperContactView> = properties.contacts(propertyId)
+
+    @Allow(Role.ADMIN, Role.MANAGER)
     @PostMapping("/{propertyId}/housekeepers")
-    fun registerHousekeeper(@PathVariable propertyId: Long, @Valid @RequestBody req: HousekeeperRequest): HousekeeperView =
-        staff.register(propertyId, req.name.stripControlChars(), req.code)
+    fun registerHousekeeper(@PathVariable propertyId: Long, @Valid @RequestBody req: HousekeeperRequest): HousekeeperContactView =
+        staff.register(propertyId, req.name.stripControlChars(), req.code, req.phone, req.company?.stripControlChars())
+
+    @Allow(Role.ADMIN, Role.MANAGER)
+    @PostMapping("/{propertyId}/assignments/repeat")
+    fun repeatAssignments(
+        @PathVariable propertyId: Long,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate,
+        @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
+    ): RepeatResult = commands.repeatPreviousAssignments(propertyId, date, decodeActor(actor))
 
     @Allow(Role.ADMIN, Role.MANAGER)
     @DeleteMapping("/{propertyId}/housekeepers/{id}")
@@ -85,7 +104,7 @@ class PropertyController(
     @GetMapping("/{propertyId}/housekeepers/{code}/tasks")
     fun tasks(
         @PathVariable propertyId: Long,
-        @PathVariable code: String,
+        @PathVariable @Pattern(regexp = CODE_REGEX) code: String,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) date: LocalDate?,
     ): List<TurnoverView> = queries.tasksFor(propertyId, code.uppercase(), date)
 
@@ -104,13 +123,32 @@ class PropertyController(
     ): Map<String, Any> = mapOf("date" to date, "checkouts" to commands.generate(propertyId, date))
 }
 
+const val CODE_REGEX = "^[A-Za-z0-9-]{2,20}$"
+const val NAME_REGEX = "^[가-힣A-Za-z][가-힣A-Za-z ]{0,19}$"
+const val PHONE_REGEX = "^01[016789]-?[0-9]{3,4}-?[0-9]{4}$"
+const val COMPANY_REGEX = "^[가-힣A-Za-z0-9][가-힣A-Za-z0-9 ()&.-]{0,39}$"
+
 data class HousekeeperRequest(
-    @field:NotBlank @field:Size(max = 20) val name: String,
-    @field:Size(max = 20) val code: String? = null,
+    @field:NotBlank @field:Pattern(regexp = NAME_REGEX, message = "이름은 한글 또는 영문 1~20자") val name: String,
+    @field:Pattern(regexp = "^$|$CODE_REGEX", message = "사번은 영문, 숫자, - 로 2~20자") val code: String? = null,
+    @field:NotBlank @field:Pattern(regexp = PHONE_REGEX, message = "휴대폰 번호는 01로 시작하는 숫자 10~11자리") val phone: String,
+    @field:Pattern(regexp = "^$|$COMPANY_REGEX", message = "소속은 한글, 영문, 숫자 1~40자") val company: String? = null,
+)
+
+data class BulkStatusRequest(
+    @field:NotEmpty @field:Size(max = 100) val ids: List<@Positive Long>,
+    @field:NotNull val status: TurnoverStatus?,
+    @field:NotBlank @field:Size(max = 100) val reason: String,
+    @field:Pattern(regexp = CODE_REGEX) val assigneeCode: String? = null,
+)
+
+data class BulkTransitionRequest(
+    @field:NotEmpty @field:Size(max = 100) val ids: List<@Positive Long>,
+    @field:NotNull val action: TurnoverAction?,
 )
 
 data class AssignRequest(
-    @field:Size(max = 20) val assigneeCode: String? = null,
+    @field:Pattern(regexp = CODE_REGEX) val assigneeCode: String? = null,
     @field:Size(max = 100) val reason: String? = null,
     val expectedVersion: Long? = null,
 )
@@ -118,7 +156,7 @@ data class AssignRequest(
 data class StatusRequest(
     @field:NotNull val status: TurnoverStatus?,
     @field:NotBlank @field:Size(max = 100) val reason: String,
-    @field:Size(max = 20) val assigneeCode: String? = null,
+    @field:Pattern(regexp = CODE_REGEX) val assigneeCode: String? = null,
     val expectedVersion: Long? = null,
 )
 
@@ -133,6 +171,7 @@ data class TransitionRequest(
 @RequestMapping("/api/turnovers")
 class TurnoverController(
     private val commands: TurnoverCommandService,
+    private val bulk: TurnoverBulkService,
     private val history: HistoryService,
 ) {
     @Allow(Role.SYSTEM, Role.ADMIN, Role.MANAGER, Role.HOUSEKEEPER)
@@ -146,6 +185,26 @@ class TurnoverController(
         @Valid @RequestBody req: AssignRequest,
         @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
     ): TurnoverView = commands.assign(id, req.assigneeCode?.trim()?.uppercase()?.ifBlank { null }, req.reason?.stripControlChars()?.trim(), decodeActor(actor), req.expectedVersion)
+
+    @Allow(Role.ADMIN, Role.MANAGER)
+    @PostMapping("/bulk/status")
+    fun bulkStatus(
+        @Valid @RequestBody req: BulkStatusRequest,
+        @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
+    ): BulkResult = bulk.setStatus(
+        req.ids,
+        req.status!!,
+        req.assigneeCode?.trim()?.uppercase()?.ifBlank { null },
+        req.reason.stripControlChars().trim(),
+        decodeActor(actor),
+    )
+
+    @Allow(Role.HOUSEKEEPER)
+    @PostMapping("/bulk/transitions")
+    fun bulkTransitions(
+        @Valid @RequestBody req: BulkTransitionRequest,
+        @RequestHeader(ACTOR_HEADER, defaultValue = "unknown") actor: String,
+    ): BulkResult = bulk.advance(req.ids, req.action!!, decodeActor(actor).uppercase())
 
     @Allow(Role.ADMIN, Role.MANAGER)
     @PostMapping("/{id}/status")
@@ -177,14 +236,14 @@ class TurnoverController(
 data class ImportRequest(@field:Valid @field:Size(min = 1, max = 5000) val reservations: List<ImportRowRequest>)
 
 data class ImportRowRequest(
-    @field:NotBlank @field:Size(max = 64) val externalId: String,
-    @field:NotBlank @field:Size(max = 40) val propertyCode: String,
-    @field:NotBlank @field:Size(max = 20) val roomNumber: String,
-    @field:NotBlank @field:Size(max = 20) val channel: String,
+    @field:NotBlank @field:Pattern(regexp = "^[A-Za-z0-9_-]{1,64}$") val externalId: String,
+    @field:NotBlank @field:Pattern(regexp = "^[A-Za-z0-9_-]{1,40}$") val propertyCode: String,
+    @field:NotBlank @field:Pattern(regexp = "^[A-Za-z0-9-]{1,20}$") val roomNumber: String,
+    @field:NotBlank @field:Pattern(regexp = "^[A-Za-z_]{1,20}$") val channel: String,
     @field:NotBlank @field:Size(max = 100) val guestName: String,
     @field:NotNull val checkInAt: Instant?,
     @field:NotNull val checkOutAt: Instant?,
-    @field:Size(max = 20) val status: String? = null,
+    @field:Pattern(regexp = "^[A-Za-z_]{1,20}$") val status: String? = null,
 ) {
     fun toRow() = ReservationImportRow(
         externalId = externalId.trim(),

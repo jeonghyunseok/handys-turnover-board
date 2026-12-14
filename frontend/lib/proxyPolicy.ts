@@ -1,5 +1,5 @@
 const ID = "\\d{1,12}";
-const NAME = "[^/]{1,150}";
+const CODE = "[A-Za-z0-9-]{2,20}";
 
 type Role = "ADMIN" | "MANAGER" | "HOUSEKEEPER";
 const STAFF: Role[] = ["ADMIN", "MANAGER", "HOUSEKEEPER"];
@@ -10,11 +10,23 @@ const RULES: ReadonlyArray<
   ["GET", new RegExp(`^properties$`), ["ADMIN", "MANAGER", "HOUSEKEEPER"]],
   ["GET", new RegExp(`^properties/${ID}/housekeepers$`), STAFF],
   ["GET", new RegExp(`^properties/${ID}/board$`), ["ADMIN", "MANAGER"]],
-  ["GET", new RegExp(`^properties/${ID}/housekeepers/${NAME}/tasks$`), STAFF],
+  ["GET", new RegExp(`^properties/${ID}/housekeepers/${CODE}/tasks$`), STAFF],
   ["POST", new RegExp(`^turnovers/${ID}/transitions$`), STAFF],
   ["GET", new RegExp(`^turnovers/${ID}$`), STAFF],
   ["POST", new RegExp(`^turnovers/${ID}/assignee$`), ["ADMIN", "MANAGER"]],
   ["POST", new RegExp(`^turnovers/${ID}/status$`), ["ADMIN", "MANAGER"]],
+  ["POST", new RegExp(`^turnovers/bulk/status$`), ["ADMIN", "MANAGER"]],
+  ["POST", new RegExp(`^turnovers/bulk/transitions$`), ["HOUSEKEEPER"]],
+  [
+    "GET",
+    new RegExp(`^properties/${ID}/housekeepers/contacts$`),
+    ["ADMIN", "MANAGER"],
+  ],
+  [
+    "POST",
+    new RegExp(`^properties/${ID}/assignments/repeat$`),
+    ["ADMIN", "MANAGER"],
+  ],
   ["POST", new RegExp(`^properties/${ID}/housekeepers$`), ["ADMIN", "MANAGER"]],
   [
     "DELETE",

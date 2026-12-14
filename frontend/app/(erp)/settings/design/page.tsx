@@ -61,7 +61,7 @@ export default function DesignPage() {
           <p>Pretendard, 제목 700 / 본문 400, 검정 주 버튼 50px, 둥근 테두리 선택 칩, 연한 바탕 태그, 흰 카드 16px, 시트 곡선</p>
         </div>
         <div>
-          <h3>가다 백오피스(ERP)</h3>
+          <h3>운영 화면</h3>
           <p>왼쪽 어두운 메뉴 + 흰 상단 바, 연회색 머리의 데이터 표, 상태별 태그 체계, 대시보드 요약 카드</p>
         </div>
       </section>

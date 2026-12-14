@@ -1,7 +1,9 @@
 import type {
   Board,
   EventItem,
+  BulkResult,
   Housekeeper,
+  HousekeeperContact,
   Property,
   Turnover,
   TurnoverAction,
@@ -133,11 +135,48 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ assigneeCode, reason, expectedVersion }),
     }),
-  registerHousekeeper: (propertyId: number, name: string, code?: string) =>
-    request<Housekeeper>(`/api/properties/${propertyId}/housekeepers`, {
+  contacts: (propertyId: number) =>
+    request<HousekeeperContact[]>(
+      `/api/properties/${propertyId}/housekeepers/contacts`,
+    ),
+  registerHousekeeper: (
+    propertyId: number,
+    person: { name: string; phone: string; code?: string; company?: string },
+  ) =>
+    request<HousekeeperContact>(`/api/properties/${propertyId}/housekeepers`, {
       method: "POST",
-      body: JSON.stringify({ name, code: code || undefined }),
+      body: JSON.stringify({
+        name: person.name,
+        phone: person.phone,
+        code: person.code || undefined,
+        company: person.company || undefined,
+      }),
     }),
+  bulkStatus: (
+    ids: number[],
+    status: TurnoverStatus,
+    reason: string,
+    assigneeCode?: string | null,
+  ) =>
+    request<BulkResult>(`/api/turnovers/bulk/status`, {
+      method: "POST",
+      body: JSON.stringify({
+        ids,
+        status,
+        reason,
+        assigneeCode: assigneeCode || undefined,
+      }),
+    }),
+  bulkTransition: (ids: number[], action: TurnoverAction) =>
+    request<BulkResult>(`/api/turnovers/bulk/transitions`, {
+      method: "POST",
+      body: JSON.stringify({ ids, action }),
+    }),
+  repeatAssignments: (propertyId: number, date: string) =>
+    request<{ assigned: number; skipped: number }>(
+      `/api/properties/${propertyId}/assignments/repeat${qs({ date })}`,
+      { method: "POST" },
+    ),
   removeHousekeeper: (propertyId: number, id: number) =>
     request<null>(`/api/properties/${propertyId}/housekeepers/${id}`, {
       method: "DELETE",

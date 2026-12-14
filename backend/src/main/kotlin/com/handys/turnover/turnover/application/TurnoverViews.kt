@@ -69,6 +69,9 @@ data class TurnoverView(
     val deferred: Boolean,
     val version: Long,
     val earlyRequest: EarlyRequestView? = null,
+    val previousAssignee: String? = null,
+    val previousAssigneeCode: String? = null,
+    val businessDate: java.time.LocalDate? = null,
 ) {
     companion object {
         fun of(t: Turnover, room: Room, outbound: Reservation, inbound: Reservation?, risk: RiskAssessment, plan: PlanMeta, assigneeName: String?, reopenable: Boolean) = TurnoverView(
@@ -90,6 +93,7 @@ data class TurnoverView(
             queueDelayMinutes = plan.queueDelay.toMinutes(),
             deferred = plan.deferred,
             version = t.version,
+            businessDate = t.businessDate,
         )
     }
 }

@@ -51,6 +51,10 @@ class Housekeeper(
     val code: String,
     @Column(nullable = false)
     var name: String,
+    @Column(length = 11)
+    var phone: String? = null,
+    @Column(length = 40)
+    var company: String? = null,
     @Column(nullable = false)
     var active: Boolean = true,
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)

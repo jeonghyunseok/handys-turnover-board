@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional
 
 data class PropertyView(val id: Long, val code: String, val name: String, val timezone: String, val roomCount: Int)
 data class HousekeeperView(val id: Long, val code: String, val name: String)
+data class HousekeeperContactView(val id: Long, val code: String, val name: String, val phone: String?, val company: String?)
 
 @Service
 @Transactional(readOnly = true)
@@ -33,6 +34,11 @@ class PropertyQueryService(
     fun housekeepers(propertyId: Long): List<HousekeeperView> {
         ensureExists(propertyId)
         return housekeepers.findByPropertyIdAndActiveTrueOrderByName(propertyId).map { HousekeeperView(it.id, it.code, it.name) }
+    }
+
+    fun contacts(propertyId: Long): List<HousekeeperContactView> {
+        ensureExists(propertyId)
+        return housekeepers.findByPropertyIdAndActiveTrueOrderByName(propertyId).map { HousekeeperContactView(it.id, it.code, it.name, it.phone, it.company) }
     }
 
     private fun ensureExists(propertyId: Long) {

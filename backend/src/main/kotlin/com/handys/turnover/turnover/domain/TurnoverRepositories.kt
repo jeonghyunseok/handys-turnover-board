@@ -6,6 +6,8 @@ import java.time.LocalDate
 interface TurnoverRepository : JpaRepository<Turnover, Long> {
     fun findByOutboundReservationId(reservationId: Long): Turnover?
     fun findByPropertyIdAndBusinessDate(propertyId: Long, businessDate: LocalDate): List<Turnover>
+    fun findByPropertyIdAndBusinessDateIn(propertyId: Long, businessDates: Collection<LocalDate>): List<Turnover>
+    fun findByPropertyIdAndBusinessDateBeforeAndStatusNot(propertyId: Long, businessDate: LocalDate, status: TurnoverStatus): List<Turnover>
     fun findByPropertyId(propertyId: Long): List<Turnover>
     fun deleteByPropertyId(propertyId: Long)
 }

@@ -75,7 +75,12 @@ com.handys.turnover
 | GET | `/api/properties` | 지점 목록 | ✓ |
 | GET | `/api/properties/{id}/board?date=` | 위험 순 턴오버 + 요약 (정시 준비율, 늦을 방) | 보드 |
 | GET | `/api/properties/{id}/housekeepers` | 하우스키퍼 목록 | 하우스키퍼 |
-| GET | `/api/properties/{id}/housekeepers/{name}/tasks?date=` | 작업 순번대로 내 할 일 | 하우스키퍼 |
+| GET | `/api/properties/{id}/housekeepers/contacts` | 전화번호, 소속까지 포함한 목록 | 매니저, 본사 |
+| POST | `/api/properties/{id}/housekeepers` | 등록 `{name, phone, code?, company?}`. 같은 전화번호는 409 | 매니저, 본사 |
+| GET | `/api/properties/{id}/housekeepers/{code}/tasks?date=` | 작업 순번대로 내 할 일 | 하우스키퍼 |
+| POST | `/api/properties/{id}/assignments/repeat?date=` | 미배정 방을 전날 같은 방 담당에게 배정 | 매니저, 본사 |
+| POST | `/api/turnovers/bulk/status` | 여러 방 상태 한 번에 변경 `{ids, status, reason, assigneeCode?}`. 방마다 따로 처리하고 실패한 방은 이유와 함께 돌려줌 | 매니저, 본사 |
+| POST | `/api/turnovers/bulk/transitions` | 내 방 여러 개 청소 시작·완료 `{ids, action}` | 하우스키퍼 |
 | POST | `/api/turnovers/{id}/transitions` | 상태 전이 `{action, expectedVersion}`. 청소 시작은 그 지점 하우스키퍼만 | 하우스키퍼 |
 | POST | `/api/turnovers/{id}/status` | 상태 직접 변경 `{status, reason, assigneeCode?, expectedVersion}`. 순서와 상관없이 바꾸고 사유를 이력에 남김 | 매니저, 본사 |
 | GET | `/api/properties/{id}/rooms` | 객실 목록 | 스크립트 |

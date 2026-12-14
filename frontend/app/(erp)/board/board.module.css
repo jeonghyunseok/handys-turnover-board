@@ -53,3 +53,9 @@
 .statOn [class*="statFooter"] {
   color: var(--color-ink);
 }
+
+.bulkNote {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-13);
+  color: var(--color-text-2);
+}

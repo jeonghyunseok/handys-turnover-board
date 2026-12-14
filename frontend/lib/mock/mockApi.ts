@@ -1,7 +1,15 @@
+import {
+  isCompanyName,
+  isPersonName,
+  isPhone,
+  phoneDigits,
+} from "../inputRules.ts";
 import type {
   Board,
+  BulkResult,
   EventItem,
   Housekeeper,
+  HousekeeperContact,
   Turnover,
   TurnoverAction,
   TurnoverDetail,
@@ -111,6 +119,30 @@ export class MockServer {
 
     if (method === "GET") return this.get(path, date);
 
+    if (
+      method === "POST" &&
+      path === "/api/turnovers/bulk/status" &&
+      !String(body.reason ?? "").trim()
+    )
+      return fail(400, "사유를 적어 주세요");
+
+    if (method === "POST" && path === "/api/turnovers/bulk/status")
+      return this.bulk(body.ids, (id) =>
+        this.setStatus(
+          id,
+          body.status,
+          String(body.reason ?? "").trim(),
+          body.assigneeCode ? String(body.assigneeCode) : null,
+        ),
+      );
+
+    if (method === "POST" && path === "/api/turnovers/bulk/transitions")
+      return this.bulk(body.ids, (id) => this.advance(id, body.action, actor));
+
+    const repeat = path.match(/^\/api\/properties\/(\d+)\/assignments\/repeat$/);
+    if (method === "POST" && repeat)
+      return this.repeat(Number(repeat[1]), date);
+
     const transition = path.match(/^\/api\/turnovers\/(\d+)\/transitions$/);
     if (method === "POST" && transition)
       return this.transition(Number(transition[1]), body.action, actor);
@@ -138,6 +170,8 @@ export class MockServer {
         Number(staff[1]),
         String(body.name ?? ""),
         body.code ? String(body.code) : undefined,
+        String(body.phone ?? ""),
+        body.company ? String(body.company) : null,
       );
 
     const remove = path.match(
@@ -427,13 +461,84 @@ export class MockServer {
 
   private retired = new Set<string>();
 
+  private bulk(ids: unknown, op: (id: number) => MockResponse): MockResponse {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100)
+      return fail(400, "객실을 1~100개 고르세요");
+    const result: BulkResult = { done: [], failed: [] };
+    for (const id of new Set(ids.map(Number))) {
+      const res = op(id);
+      if (res.status === 200) result.done.push(id);
+      else
+        result.failed.push({
+          id,
+          roomNumber: this.find(id)[0]?.room.number ?? null,
+          message: (res.body as { detail?: string })?.detail ?? "처리 실패",
+        });
+    }
+    return ok(result);
+  }
+
+  private advance(
+    id: number,
+    action: TurnoverAction,
+    actor?: string,
+  ): MockResponse {
+    const current = this.find(id)[0];
+    if (!current) return fail(404, "객실 준비 없음");
+    if (current.assigneeCode && current.assigneeCode !== actor)
+      return fail(400, "다른 하우스키퍼 담당 객실");
+    if (action === "FINISH_CLEANING" && current.status === "DIRTY") {
+      const started = this.transition(id, "START_CLEANING", actor);
+      if (started.status !== 200) return started;
+    }
+    return this.transition(id, action, actor);
+  }
+
+  private repeat(propertyId: number, date: string | null): MockResponse {
+    const board = this.board(propertyId, date);
+    if (!board) return fail(404, "현황 없음");
+    const active = new Set(this.staff(propertyId).map((h) => h.code));
+    const targets = board.turnovers.filter(
+      (t) => !t.assigneeCode && t.status !== "READY",
+    );
+    let assigned = 0;
+    for (const t of targets) {
+      const code = t.previousAssigneeCode;
+      if (!code || !active.has(code)) continue;
+      if (this.assign(t.id, code, "전날 담당").status === 200) assigned++;
+    }
+    return ok({ assigned, skipped: targets.length - assigned });
+  }
+
+  private contacts(propertyId: number): HousekeeperContact[] {
+    const key = `/api/properties/${propertyId}/housekeepers/contacts`;
+    const list = this.data[key] as HousekeeperContact[] | undefined;
+    if (list) return list;
+    return this.staff(propertyId).map((h) => ({
+      ...h,
+      phone: null,
+      company: null,
+    }));
+  }
+
   private register(
     propertyId: number,
     raw: string,
-    rawCode?: string,
+    rawCode: string | undefined,
+    rawPhone: string,
+    rawCompany: string | null,
   ): MockResponse {
-    const name = raw.trim();
-    if (!name || name.length > 20) return fail(400, "이름은 1~20자");
+    const name = raw.trim().replace(/\s+/g, " ");
+    if (!isPersonName(name)) return fail(400, "이름은 한글 또는 영문 1~20자");
+    const phone = phoneDigits(rawPhone);
+    if (!isPhone(phone))
+      return fail(400, "휴대폰 번호는 01로 시작하는 숫자 10~11자리");
+    const company = rawCompany?.trim() || null;
+    if (company && !isCompanyName(company))
+      return fail(400, "소속은 한글, 영문, 숫자 1~40자");
+    const twin = this.contacts(propertyId).find((h) => h.phone === phone);
+    if (twin)
+      return fail(409, `같은 전화번호로 등록된 사람: ${twin.name} (${twin.code})`);
     const code = rawCode?.trim().toUpperCase() || this.nextCode();
     if (!/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(code))
       return fail(400, "사번은 영문 대문자, 숫자, - 로 2~20자");
@@ -442,11 +547,19 @@ export class MockServer {
       return fail(409, `이미 등록된 사번: ${code}`);
     const list = this.staff(propertyId);
     const added = { id: this.nextStaffId++, code, name };
+    const byName = (a: Housekeeper, b: Housekeeper) =>
+      a.name.localeCompare(b.name, "ko");
+    const contacts = this.contacts(propertyId);
     this.data[`/api/properties/${propertyId}/housekeepers`] = [
       ...list,
       added,
-    ].sort((a, b) => a.name.localeCompare(b.name, "ko"));
-    return ok(added);
+    ].sort(byName);
+    const contact = { ...added, phone, company };
+    this.data[`/api/properties/${propertyId}/housekeepers/contacts`] = [
+      ...contacts,
+      contact,
+    ].sort(byName);
+    return ok(contact);
   }
 
   private deactivate(propertyId: number, id: number): MockResponse {
@@ -464,6 +577,8 @@ export class MockServer {
     this.data[`/api/properties/${propertyId}/housekeepers`] = list.filter(
       (h) => h.id !== id,
     );
+    this.data[`/api/properties/${propertyId}/housekeepers/contacts`] =
+      this.contacts(propertyId).filter((h) => h.id !== id);
     return ok(null);
   }
 }

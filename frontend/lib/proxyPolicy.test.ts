@@ -8,7 +8,7 @@ test("화면에서 쓰는 API 는 통과", () => {
   assert.ok(
     isAllowed(
       "GET",
-      "properties/1/housekeepers/%EA%B9%80%ED%95%98%EB%8A%98/tasks",
+      "properties/1/housekeepers/HK0001/tasks",
     ),
   );
   assert.ok(isAllowed("POST", "turnovers/12/transitions"));
@@ -52,7 +52,7 @@ test("역할마다 열리는 API 가 다르다", () => {
     "하우스키퍼는 전체 현황 대신 내 작업만",
   );
   assert.ok(
-    isAllowed("GET", "properties/1/housekeepers/a/tasks", "HOUSEKEEPER"),
+    isAllowed("GET", "properties/1/housekeepers/HK0001/tasks", "HOUSEKEEPER"),
   );
   assert.equal(
     isAllowed("POST", "turnovers/1/assignee", "HOUSEKEEPER"),
@@ -69,5 +69,24 @@ test("역할마다 열리는 API 가 다르다", () => {
   assert.equal(
     isAllowed("DELETE", "properties/1/housekeepers/abc", "ADMIN"),
     false,
+  );
+});
+
+test("일괄 처리와 연락처는 역할에 맞게만 열린다", () => {
+  assert.ok(isAllowed("POST", "turnovers/bulk/status", "MANAGER"));
+  assert.equal(isAllowed("POST", "turnovers/bulk/status", "HOUSEKEEPER"), false);
+  assert.ok(isAllowed("POST", "turnovers/bulk/transitions", "HOUSEKEEPER"));
+  assert.equal(isAllowed("POST", "turnovers/bulk/transitions", "MANAGER"), false);
+  assert.ok(isAllowed("GET", "properties/1/housekeepers/contacts", "MANAGER"));
+  assert.equal(
+    isAllowed("GET", "properties/1/housekeepers/contacts", "HOUSEKEEPER"),
+    false,
+    "전화번호는 매니저만",
+  );
+  assert.ok(isAllowed("POST", "properties/1/assignments/repeat", "ADMIN"));
+  assert.equal(
+    isAllowed("GET", "properties/1/housekeepers/%EA%B9%80/tasks", "HOUSEKEEPER"),
+    false,
+    "사번 형식이 아니면 거절",
   );
 });

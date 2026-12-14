@@ -49,6 +49,7 @@ interface Shell {
   boardLoading: boolean;
   refreshBoard: () => void;
   refreshStaff: () => void;
+  staff: Housekeeper[];
 
   openTurnover: (id: number) => void;
   startTour: () => void;
@@ -204,6 +205,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         boardLoading: board.loading,
         refreshBoard: board.refresh,
         refreshStaff: () => setStaffVersion((v) => v + 1),
+        staff,
         openTurnover: setDrawerId,
         startTour: () => {
           if (role === "HOUSEKEEPER") switchUser("MANAGER" as UserKey);
