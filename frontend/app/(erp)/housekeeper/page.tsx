@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/Button";
+import { CallButton } from "@/components/ui/CallButton";
 import { Modal } from "@/components/ui/Modal";
 import { ListSkeleton, Spinner } from "@/components/ui/Loading";
 import { Select } from "@/components/ui/Select";
@@ -406,6 +407,7 @@ function StaffOverview() {
   const [notice, setNotice] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [staff, setStaff] = useState<Housekeeper[] | null>(null);
+  const [contacts, setContacts] = useState<HousekeeperContact[]>([]);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -416,6 +418,14 @@ function StaffOverview() {
         .then(setStaff)
         .catch(() => setStaff([]));
   }, [propertyId, version]);
+  useEffect(() => {
+    if (propertyId)
+      api
+        .contacts(propertyId)
+        .then(setContacts)
+        .catch(() => setContacts([]));
+  }, [propertyId, version]);
+  const contactOf = new Map(contacts.map((c) => [c.id, c]));
 
   if (!board || !staff) return <ListSkeleton rows={3} />;
 
@@ -607,9 +617,17 @@ function StaffOverview() {
             return (
               <article key={h.id} className={styles.staffCard}>
                 <header>
-                  <strong>
-                    {h.name} <span className={styles.code}>{h.code}</span>
-                  </strong>
+                  <div className={styles.staffName}>
+                    <strong>
+                      {h.name} <span className={styles.code}>{h.code}</span>
+                    </strong>
+                    {contactOf.get(h.id)?.phone && (
+                      <CallButton
+                        name={h.name}
+                        phone={contactOf.get(h.id)!.phone!}
+                      />
+                    )}
+                  </div>
                   <Tag tone={cleaning ? "info" : "gray"}>
                     {cleaning ? "청소 중" : list.length ? "대기" : "배정 없음"}
                   </Tag>
@@ -661,6 +679,7 @@ function StaffOverview() {
         <StaffManager
           propertyId={propertyId}
           staff={staff}
+          contactOf={contactOf}
           load={load}
           onChanged={changed}
         />
@@ -672,25 +691,18 @@ function StaffOverview() {
 function StaffManager({
   propertyId,
   staff,
+  contactOf,
   load,
   onChanged,
 }: {
   propertyId: number | null;
   staff: Housekeeper[];
+  contactOf: Map<number, HousekeeperContact>;
   load: Record<string, number>;
   onChanged: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [contacts, setContacts] = useState<HousekeeperContact[]>([]);
-  useEffect(() => {
-    if (propertyId)
-      api
-        .contacts(propertyId)
-        .then(setContacts)
-        .catch(() => setContacts([]));
-  }, [propertyId, staff]);
-  const contactOf = new Map(contacts.map((c) => [c.id, c]));
   async function run(job: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
@@ -716,7 +728,7 @@ function StaffManager({
               <span className={styles.code}>{h.code}</span>
               {contactOf.get(h.id)?.phone && (
                 <a
-                  className={styles.code}
+                  className={styles.phoneLink}
                   href={`tel:${contactOf.get(h.id)!.phone}`}
                 >
                   {formatPhone(contactOf.get(h.id)!.phone!)}

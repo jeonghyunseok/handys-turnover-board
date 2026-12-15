@@ -226,6 +226,12 @@
   justify-content: space-between;
   align-items: center;
 }
+.staffName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
 .staffCard header strong {
   font-size: var(--text-16);
   font-weight: var(--weight-bold);
@@ -593,4 +599,14 @@
 .langRow {
   display: flex;
   justify-content: flex-end;
+}
+.phoneLink {
+  font-size: var(--text-12);
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.phoneLink:hover {
+  color: var(--color-ink);
 }

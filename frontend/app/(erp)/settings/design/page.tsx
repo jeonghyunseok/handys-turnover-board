@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { CallButton } from "@/components/ui/CallButton";
 import { ChipGroup } from "@/components/ui/Chip";
 import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
@@ -196,6 +197,9 @@ export default function DesignPage() {
         </Block>
       </div>
 
+      <Block title="전화 버튼" note="이름 옆에 둔다. 누르면 휴대폰은 바로 전화, 컴퓨터는 연결된 전화 앱을 연다. 번호는 매니저와 본사 화면에만.">
+        <CallButton name="김하늘" phone="01012345678" />
+      </Block>
       <Block title="팝업" note="입력이 여러 칸이면 팝업으로 연다. 제목, 입력, 아래 버튼 두 개. Esc와 바깥을 누르면 닫히고, 휴대폰에서는 아래에서 올라온다.">
         <ModalDemo />
       </Block>
