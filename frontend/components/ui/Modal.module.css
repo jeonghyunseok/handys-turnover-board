@@ -1,0 +1,92 @@
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-bg);
+  color: var(--color-text);
+  box-shadow: var(--shadow-pop);
+  overflow: visible;
+}
+.dialog::backdrop {
+  background: rgba(17, 17, 17, 0.4);
+}
+.dialog[open] {
+  animation: rise var(--duration-base) var(--ease-out);
+}
+.dialog[open]::backdrop {
+  animation: fade var(--duration-base) var(--ease-out);
+}
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) var(--space-5);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.head h2 {
+  margin: 0;
+  font-size: var(--text-18);
+  font-weight: var(--weight-bold);
+  color: var(--color-ink);
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-3);
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--color-fill);
+  color: var(--color-ink);
+}
+.body {
+  display: grid;
+  gap: var(--space-3);
+}
+.foot {
+  display: flex;
+  gap: var(--space-2);
+}
+.foot > * {
+  flex: 1;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 640px) {
+  .dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  .panel {
+    padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open],
+  .dialog[open]::backdrop {
+    animation: none;
+  }
+}

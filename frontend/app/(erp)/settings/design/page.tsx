@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ChipGroup } from "@/components/ui/Chip";
+import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { Stat } from "@/components/ui/Stat";
 import { Tag, type Tone } from "@/components/ui/Tag";
@@ -195,6 +196,10 @@ export default function DesignPage() {
         </Block>
       </div>
 
+      <Block title="팝업" note="입력이 여러 칸이면 팝업으로 연다. 제목, 입력, 아래 버튼 두 개. Esc와 바깥을 누르면 닫히고, 휴대폰에서는 아래에서 올라온다.">
+        <ModalDemo />
+      </Block>
+
       <Block title="레이아웃" note="1024px 아래에서 왼쪽 메뉴는 서랍으로 접히고, 게스트 화면은 430px 휴대폰 폭.">
         <div className={styles.layout} aria-hidden>
           <div className={styles.lNav}>메뉴 240</div>
@@ -243,6 +248,28 @@ function Block({ title, note, children }: { title: string; note?: string; childr
       {note && <p className={styles.note}>{note}</p>}
       {children}
     </section>
+  );
+}
+
+function ModalDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>팝업 열기</Button>
+      <Modal
+        open={open}
+        title="하우스키퍼 등록"
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            <Button onClick={() => setOpen(false)}>취소</Button>
+            <Button variant="primary" onClick={() => setOpen(false)}>등록</Button>
+          </>
+        }
+      >
+        <p className={styles.note}>입력 칸이 여기에 들어갑니다.</p>
+      </Modal>
+    </>
   );
 }
 

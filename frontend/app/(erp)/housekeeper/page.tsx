@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useShell } from "@/components/shell/AppShell";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { ListSkeleton, Spinner } from "@/components/ui/Loading";
 import { Select } from "@/components/ui/Select";
 import { RISK_TONE, STATUS_TONE, Tag } from "@/components/ui/Tag";
@@ -205,7 +206,10 @@ function MyWork() {
       </section>
 
       {todo.length > 0 && (
-        <section aria-label={w.remaining(todo.length)} className={styles.section}>
+        <section
+          aria-label={w.remaining(todo.length)}
+          className={styles.section}
+        >
           <div className={styles.pickHead}>
             <label className={styles.pickAll}>
               <input
@@ -215,7 +219,9 @@ function MyWork() {
                 aria-label={w.selectAll}
                 onChange={(e) =>
                   setPicked(
-                    e.target.checked ? new Set(todo.map((t) => t.id)) : new Set(),
+                    e.target.checked
+                      ? new Set(todo.map((t) => t.id))
+                      : new Set(),
                   )
                 }
               />
@@ -243,7 +249,9 @@ function MyWork() {
                   <span className={styles.deadline}>
                     {t.risk.deadline ? w.until(hhmm(t.risk.deadline)) : ""}
                   </span>
-                  <Tag tone={RISK_TONE[t.risk.level]}>{w.risk[t.risk.level]}</Tag>
+                  <Tag tone={RISK_TONE[t.risk.level]}>
+                    {w.risk[t.risk.level]}
+                  </Tag>
                 </button>
               </li>
             ))}
@@ -251,10 +259,7 @@ function MyWork() {
           {chosen.length > 0 && (
             <div className={styles.pickBar}>
               <strong>{w.selected(chosen.length)}</strong>
-              <Button
-                busy={bulkBusy}
-                onClick={() => bulk("START_CLEANING")}
-              >
+              <Button busy={bulkBusy} onClick={() => bulk("START_CLEANING")}>
                 {w.action.START_CLEANING}
               </Button>
               <Button
@@ -270,7 +275,10 @@ function MyWork() {
       )}
 
       {done.length > 0 && (
-        <section aria-label={w.doneRooms(done.length)} className={styles.section}>
+        <section
+          aria-label={w.doneRooms(done.length)}
+          className={styles.section}
+        >
           <h2 className={styles.label}>{w.doneRooms(done.length)}</h2>
           <p className={styles.doneNote}>{w.reopenNote}</p>
           <ol className={styles.queue}>
@@ -295,11 +303,7 @@ function MyWork() {
                   size="sm"
                   disabled={!t.reopenable || busyId !== null}
                   busy={busyId === t.id}
-                  title={
-                    t.reopenable
-                      ? undefined
-                      : w.reopenExpired
-                  }
+                  title={t.reopenable ? undefined : w.reopenExpired}
                   onClick={() => reopen(t)}
                 >
                   {w.reopen}
@@ -379,12 +383,7 @@ function NextCard({
       </p>
 
       {next && (
-        <Button
-          block
-          busy={busy}
-          onClick={onManual}
-          className={styles.manual}
-        >
+        <Button block busy={busy} onClick={onManual} className={styles.manual}>
           {w.record(w.action[next.action])}
         </Button>
       )}
@@ -405,6 +404,7 @@ function StaffOverview() {
   const past = !!date && !!today && date < today;
   const [repeating, setRepeating] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [staff, setStaff] = useState<Housekeeper[] | null>(null);
   const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -489,7 +489,28 @@ function StaffOverview() {
       <div className={styles.dateRow}>
         <DateNav />
         {past && <Tag tone="gray">지난 날짜 기록</Tag>}
+        {!past && propertyId && (
+          <Button
+            variant="primary"
+            className={styles.addButton}
+            onClick={() => setAdding(true)}
+          >
+            하우스키퍼 등록
+          </Button>
+        )}
       </div>
+      {propertyId && (
+        <RegisterDialog
+          open={adding}
+          propertyId={propertyId}
+          onClose={() => setAdding(false)}
+          onDone={(name) => {
+            setAdding(false);
+            setNotice(`${name} 등록`);
+            changed();
+          }}
+        />
+      )}
       <dl className={styles.summary}>
         <div>
           <dt>하우스키퍼</dt>
@@ -636,12 +657,14 @@ function StaffOverview() {
         </div>
       </section>
 
-      {!past && <StaffManager
-        propertyId={propertyId}
-        staff={staff}
-        load={load}
-        onChanged={changed}
-      />}
+      {!past && (
+        <StaffManager
+          propertyId={propertyId}
+          staff={staff}
+          load={load}
+          onChanged={changed}
+        />
+      )}
     </div>
   );
 }
@@ -657,10 +680,6 @@ function StaffManager({
   load: Record<string, number>;
   onChanged: () => void;
 }) {
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [phone, setPhone] = useState("");
-  const [company, setCompany] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [contacts, setContacts] = useState<HousekeeperContact[]>([]);
@@ -672,12 +691,6 @@ function StaffManager({
         .catch(() => setContacts([]));
   }, [propertyId, staff]);
   const contactOf = new Map(contacts.map((c) => [c.id, c]));
-  const ready =
-    isPersonName(name) &&
-    isPhone(phone) &&
-    isStaffCode(code) &&
-    isCompanyName(company);
-
   async function run(job: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
@@ -696,71 +709,6 @@ function StaffManager({
     <section className={styles.section}>
       <h2 className={styles.label}>하우스키퍼 관리</h2>
       <div className={styles.manager}>
-        <form
-          className={styles.addForm}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (ready)
-              run(() =>
-                api
-                  .registerHousekeeper(propertyId, {
-                    name: name.trim(),
-                    phone,
-                    code,
-                    company: company.trim(),
-                  })
-                  .then(() => {
-                    track("housekeeper_register", {
-                      has_company: !!company.trim(),
-                    });
-                    setName("");
-                    setCode("");
-                    setPhone("");
-                    setCompany("");
-                  }),
-              );
-          }}
-        >
-          <input
-            className={styles.input}
-            value={name}
-            maxLength={20}
-            placeholder="이름 (한글, 영문)"
-            aria-label="새 하우스키퍼 이름"
-            autoComplete="off"
-            onChange={(e) => setName(personName(e.target.value))}
-          />
-          <input
-            className={styles.input}
-            value={formatPhone(phone)}
-            inputMode="numeric"
-            placeholder="휴대폰 번호"
-            aria-label="새 하우스키퍼 휴대폰 번호"
-            autoComplete="off"
-            onChange={(e) => setPhone(phoneDigits(e.target.value))}
-          />
-          <input
-            className={styles.input}
-            value={company}
-            maxLength={40}
-            placeholder="소속 (외주 업체)"
-            aria-label="새 하우스키퍼 소속"
-            autoComplete="off"
-            onChange={(e) => setCompany(companyName(e.target.value))}
-          />
-          <input
-            className={styles.input}
-            value={code}
-            maxLength={20}
-            placeholder="사번 (비우면 자동)"
-            aria-label="새 하우스키퍼 사번"
-            autoComplete="off"
-            onChange={(e) => setCode(staffCode(e.target.value))}
-          />
-          <Button type="submit" busy={busy} disabled={!ready}>
-            등록
-          </Button>
-        </form>
         <ul className={styles.staffChips}>
           {staff.map((h) => (
             <li key={h.id}>
@@ -798,9 +746,9 @@ function StaffManager({
         </ul>
         <p className={styles.managerNote}>
           사번이 사람을 구분하고 도어락 출입 코드가 됩니다. 같은 이름도 사번이
-          다르면 등록되고, 같은 휴대폰 번호는 한 사람만 등록됩니다. 외주
-          인력은 소속에 업체명을 적습니다. 배정이 남은 직원은 제외할 수
-          없습니다. 전화번호는 매니저에게만 보입니다.
+          다르면 등록되고, 같은 휴대폰 번호는 한 사람만 등록됩니다. 외주 인력은
+          소속에 업체명을 적습니다. 배정이 남은 직원은 제외할 수 없습니다.
+          전화번호는 매니저에게만 보입니다.
         </p>
         {error && (
           <p className={styles.error} role="alert">
@@ -809,5 +757,155 @@ function StaffManager({
         )}
       </div>
     </section>
+  );
+}
+
+function RegisterDialog({
+  open,
+  propertyId,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  propertyId: number;
+  onClose: () => void;
+  onDone: (name: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [company, setCompany] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready =
+    isPersonName(name) &&
+    isPhone(phone) &&
+    isStaffCode(code) &&
+    isCompanyName(company);
+
+  function reset() {
+    setName("");
+    setCode("");
+    setPhone("");
+    setCompany("");
+    setError(null);
+  }
+
+  async function save() {
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.registerHousekeeper(propertyId, {
+        name: name.trim(),
+        phone,
+        code,
+        company: company.trim(),
+      });
+      track("housekeeper_register", { has_company: !!company.trim() });
+      const saved = name.trim();
+      reset();
+      onDone(saved);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      title="하우스키퍼 등록"
+      onClose={() => {
+        if (busy) return;
+        reset();
+        onClose();
+      }}
+      footer={
+        <>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              reset();
+              onClose();
+            }}
+          >
+            취소
+          </Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            disabled={!ready}
+            onClick={save}
+          >
+            등록
+          </Button>
+        </>
+      }
+    >
+      <form
+        className={styles.registerForm}
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <label className={styles.field}>
+          <span>이름</span>
+          <input
+            className={styles.input}
+            value={name}
+            maxLength={20}
+            placeholder="한글, 영문"
+            autoComplete="off"
+            onChange={(e) => setName(personName(e.target.value))}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>휴대폰 번호</span>
+          <input
+            className={styles.input}
+            value={formatPhone(phone)}
+            inputMode="numeric"
+            placeholder="010-0000-0000"
+            autoComplete="off"
+            onChange={(e) => setPhone(phoneDigits(e.target.value))}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>소속</span>
+          <input
+            className={styles.input}
+            value={company}
+            maxLength={40}
+            placeholder="외주 업체명, 직고용이면 비움"
+            autoComplete="off"
+            onChange={(e) => setCompany(companyName(e.target.value))}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>사번</span>
+          <input
+            className={styles.input}
+            value={code}
+            maxLength={20}
+            placeholder="비우면 자동 (HK0009)"
+            autoComplete="off"
+            onChange={(e) => setCode(staffCode(e.target.value))}
+          />
+        </label>
+        <button type="submit" hidden />
+      </form>
+      <p className={styles.managerNote}>
+        사번은 도어락 출입 코드가 됩니다. 같은 휴대폰 번호는 한 사람만
+        등록됩니다.
+      </p>
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+    </Modal>
   );
 }
